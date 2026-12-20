@@ -175,6 +175,52 @@ for (const functionalZone of ["蓉江新区", "赣州经开区"]) {
   assert.ok(!geoFeatureNames.has(functionalZone), `${functionalZone} must not be fabricated as a GeoJSON boundary`);
 }
 
+const aiDataPath = path.join(siteDir, "data", "ai-services-data.json");
+assert.ok(fs.existsSync(aiDataPath), "Missing AI+生产性服务 JSON");
+const aiData = JSON.parse(fs.readFileSync(aiDataPath, "utf8"));
+const expectedAiIds = ["vision", "process", "scheduling", "maintenance", "supply-chain", "infrastructure"];
+assert.equal(aiData.pages.length, 6, "AI+生产性服务 must contain exactly 6 secondary pages");
+assert.deepEqual(aiData.pages.map((page) => page.id), expectedAiIds, "AI secondary page ids or order are incorrect");
+const aiCountyIds = new Set(mapData.counties.map((county) => county.id));
+let aiUseCaseCount = 0;
+let aiOfferCount = 0;
+let aiQuoteCount = 0;
+for (const page of aiData.pages) {
+  for (const field of ["index", "navTitle", "shortTitle", "kicker", "title", "thesis", "anchors"]) {
+    assert.ok(page[field] && (!Array.isArray(page[field]) || page[field].length > 0), `${page.id} is missing ${field}`);
+  }
+  assert.ok(page.what && page.where && page.offers && page.policy, `${page.id} must have four independent content blocks`);
+  assert.ok(page.what.lead && page.what.scopeIn && page.what.scopeOut, `${page.id} what block is incomplete`);
+  assert.ok(page.what.deliverables.length >= 4, `${page.id} must list at least 4 deliverables`);
+  assert.ok(page.where.cases.length >= 4, `${page.id} must list at least 4 specific county/platform use cases`);
+  for (const item of page.where.cases) {
+    assert.ok(aiCountyIds.has(item.countyId), `${page.id} use case references unknown county id ${item.countyId}`);
+    for (const field of ["countyName", "group", "industry", "title", "scenario", "existingBase", "status", "sceneList"]) {
+      assert.ok(item[field] && (!Array.isArray(item[field]) || item[field].length > 0), `${page.id} use case is missing ${field}`);
+    }
+    assert.ok(item.sceneList.length >= 3, `${page.id} / ${item.countyName} needs a concrete scene list`);
+    assert.ok(/待核验|待访谈|场景清单|待补充|平台场景/.test(item.status), `${page.id} / ${item.countyName} must label verification status`);
+    aiUseCaseCount += 1;
+  }
+  assert.ok(page.offers.items.length >= 3, `${page.id} must list at least 3 service provider opportunities`);
+  for (const offer of page.offers.items) {
+    for (const field of ["priority", "name", "productForm", "payer", "payLogic", "entry", "moat", "kpi"]) {
+      assert.ok(offer[field], `${page.id} offer is missing ${field}`);
+    }
+    assert.ok(["A", "B", "C"].includes(offer.priority), `${page.id} offer has invalid priority`);
+    assert.ok(offer.payLogic.length >= 18, `${page.id} offer pay logic is too generic`);
+    aiOfferCount += 1;
+  }
+  assert.ok(page.policy.quotes.length >= 2, `${page.id} must include policy quotes`);
+  for (const quote of page.policy.quotes) {
+    assert.ok(quote.source && quote.quote && quote.status.includes("待核对"), `${page.id} policy quote must keep source and verification status`);
+    aiQuoteCount += 1;
+  }
+  assert.ok(page.policy.translations.length >= 2, `${page.id} must translate policy into business implications`);
+  assert.ok(page.policy.boundary && page.policy.boundary.length > 20, `${page.id} must state policy boundary`);
+  assert.ok(!JSON.stringify(page).includes("赋能千行百业"), `${page.id} contains generic AI copy`);
+}
+
 const summary = {
   observationUnits: data.counties.length,
   groups: Object.fromEntries(Object.entries(data.groups).map(([id, group]) => [id, group.counties.length])),
@@ -188,6 +234,13 @@ const summary = {
     industryClusters: Object.fromEntries(mapData.clusterGroups.map((group) => [group.id, mapData.counties.filter((county) => county.group === group.id).length])),
     serviceOpportunities: mapData.counties.reduce((sum, county) => sum + county.serviceOpportunities.length, 0),
     echartsBytes: Buffer.byteLength(echartsSource)
+  },
+  aiProducerServices: {
+    pages: aiData.pages.length,
+    pageIds: aiData.pages.map((page) => page.id),
+    useCases: aiUseCaseCount,
+    serviceOffers: aiOfferCount,
+    policyQuotes: aiQuoteCount
   },
   status: "ok"
 };

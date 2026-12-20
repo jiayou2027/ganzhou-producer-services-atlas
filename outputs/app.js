@@ -45,6 +45,11 @@
       charts: {},
       resizeTimer: null
     },
+    ai: {
+      data: null,
+      loading: false,
+      loadPromise: null
+    },
     explorer: { group: "all", track: "all", query: "" },
     matrix: { track: "all", selected: "m07" },
     compare: loadCompare(),
@@ -2228,6 +2233,272 @@
   });
 
   /* -----------------------------------------------------------------------
+   * AI + PRODUCER SERVICES
+   * --------------------------------------------------------------------- */
+
+  async function loadAiAssets() {
+    const aiState = state.ai;
+    if (aiState.data) return aiState.data;
+    if (aiState.loadPromise) return aiState.loadPromise;
+    aiState.loading = true;
+    aiState.loadPromise = (async () => {
+      let data;
+      if (location.protocol === "file:") {
+        await loadScriptOnce("./data/ai-services-data.fallback.js");
+        data = window.__ATLAS_AI_DATA__;
+      } else {
+        try {
+          const response = await fetch("./data/ai-services-data.json");
+          if (!response.ok) throw new Error("AI 服务数据读取失败");
+          data = await response.json();
+        } catch (error) {
+          await loadScriptOnce("./data/ai-services-data.fallback.js");
+          data = window.__ATLAS_AI_DATA__;
+          if (!data) throw error;
+        }
+      }
+      if (!data?.pages || data.pages.length !== 6) throw new Error("AI+生产性服务必须包含 6 个二级页面");
+      aiState.data = data;
+      aiState.loading = false;
+      return data;
+    })();
+    try {
+      return await aiState.loadPromise;
+    } catch (error) {
+      aiState.loading = false;
+      aiState.loadPromise = null;
+      throw error;
+    }
+  }
+
+  function aiData() {
+    return state.ai.data;
+  }
+
+  function aiPageById(id) {
+    return aiData()?.pages.find((page) => page.id === id) || null;
+  }
+
+  function aiLoadingTemplate() {
+    return `
+      <div class="ai-page ai-page--loading">
+        <div class="map-loading-inner">
+          <span class="map-loading-mark">${icon("sparkles")}</span>
+          <span class="eyebrow">AI × PRODUCER SERVICES</span>
+          <h1>正在加载 AI+生产性服务</h1>
+          <p>读取六个场景、区县清单、服务商机会与政策锚点…</p>
+          <div class="map-loading-bar"><i></i></div>
+        </div>
+      </div>`;
+  }
+
+  function aiErrorTemplate(message) {
+    return `
+      <div class="ai-page ai-page--loading">
+        <div class="map-loading-inner map-loading-inner--error">
+          <span class="map-loading-mark">${icon("alert")}</span>
+          <span class="eyebrow">AI DATA LOAD ERROR</span>
+          <h1>AI+生产性服务暂时无法加载</h1>
+          <p>${esc(message || "请检查 AI 服务 JSON 数据文件后重试。")}</p>
+          <button class="btn btn-primary" type="button" data-ai-retry>${icon("refresh")}重新加载</button>
+        </div>
+      </div>`;
+  }
+
+  function aiPageTemplate(data, page) {
+    const pageIndex = data.pages.findIndex((item) => item.id === page.id);
+    const previous = data.pages[(pageIndex - 1 + data.pages.length) % data.pages.length];
+    const next = data.pages[(pageIndex + 1) % data.pages.length];
+    return `
+      <div class="ai-page">
+        <section class="ai-head-band">
+          <div class="ai-head-inner">
+            <div class="ai-head-copy reveal">
+              <span class="eyebrow">AI × PRODUCER SERVICES · ${esc(page.index)} / 06</span>
+              <nav class="ai-breadcrumb" aria-label="AI+生产性服务面包屑">
+                <a href="#/">全市图谱</a><span>/</span><span>AI+生产性服务</span><span>/</span><strong>${esc(page.navTitle)}</strong>
+              </nav>
+              <h1>${esc(page.title)}</h1>
+              <p class="ai-head-thesis">${esc(page.thesis)}</p>
+              <div class="ai-anchor-list"><span>赣州锚点</span>${page.anchors.map((anchor) => `<em>${esc(anchor)}</em>`).join("")}</div>
+            </div>
+            <aside class="ai-scorecard reveal reveal-delay-1" aria-label="${esc(page.title)}内容概览">
+              <div class="ai-score-top"><strong>${esc(page.index)}</strong><span>/ 06</span><em>${esc(page.kicker)}</em></div>
+              <div class="ai-score-grid">
+                <div><strong>${page.where.cases.length}</strong><span>区县 / 平台场景</span></div>
+                <div><strong>${page.offers.items.length}</strong><span>服务商产品机会</span></div>
+                <div><strong>${page.policy.quotes.length}</strong><span>政策引述</span></div>
+              </div>
+              <p>${icon("shield")}${esc(data.meta.status)} · 场景待访谈核验 · 不收编造案例</p>
+            </aside>
+          </div>
+        </section>
+
+        <div class="ai-body">
+          <nav class="ai-page-tabs" aria-label="AI+生产性服务六个二级页面">
+            ${data.pages.map((item) => `
+              <a href="#/ai/${item.id}" class="${item.id === page.id ? "is-active" : ""}" ${item.id === page.id ? 'aria-current="page"' : ""}>
+                <b>${esc(item.index)}</b><span>${esc(item.navTitle)}</span>
+              </a>`).join("")}
+          </nav>
+
+          <section class="ai-block" aria-labelledby="aiWhatTitle">
+            <div class="ai-block-head">
+              <span class="ai-block-no">01</span>
+              <div><span class="eyebrow">WHAT TO BUILD</span><h2 id="aiWhatTitle">${esc(page.what.title)}</h2></div>
+              <p>${esc(page.what.scopeIn)}</p>
+            </div>
+            <div class="ai-what-grid">
+              <div class="ai-what-lead">
+                <p>${esc(page.what.lead)}</p>
+                <div class="ai-scope-box ai-scope-box--in"><strong>${icon("target")}优先进入</strong><span>${esc(page.what.scopeIn.replace(/^优先做：/, ""))}</span></div>
+                <div class="ai-scope-box ai-scope-box--out"><strong>${icon("shield")}暂不优先</strong><span>${esc(page.what.scopeOut.replace(/^暂不做：/, ""))}</span></div>
+              </div>
+              <div class="ai-deliverable-grid">
+                ${page.what.deliverables.map((item, index) => `
+                  <article class="ai-deliverable">
+                    <span>${String(index + 1).padStart(2, "0")}</span>
+                    <h3>${esc(item.title)}</h3>
+                    <p>${esc(item.desc)}</p>
+                  </article>`).join("")}
+              </div>
+            </div>
+          </section>
+
+          <section class="ai-block" aria-labelledby="aiWhereTitle">
+            <div class="ai-block-head">
+              <span class="ai-block-no">02</span>
+              <div><span class="eyebrow">WHERE IT FITS IN GANZHOU</span><h2 id="aiWhereTitle">${esc(page.where.title)}</h2></div>
+              <p>${esc(page.where.lead)}</p>
+            </div>
+            <div class="ai-where-grid">
+              ${page.where.cases.map((item) => {
+                const group = groupMap[item.group] || groupMap.specialty;
+                return `
+                  <article class="ai-case-card" style="--case-color:${group.color};--case-soft:${group.soft};--case-ink:${group.ink}">
+                    <div class="ai-case-top">
+                      <a href="#/county/${item.countyId}" class="ai-county-link" title="打开 ${esc(item.countyName)} 区县图谱">${esc(item.countyName)} ${icon("arrowUpRight")}</a>
+                      <span class="ai-case-status">${esc(item.status)}</span>
+                    </div>
+                    <div class="ai-case-industry"><i></i>${esc(group.name)} · ${esc(item.industry)}</div>
+                    <h3>${esc(item.title)}</h3>
+                    <p class="ai-case-scenario">${esc(item.scenario)}</p>
+                    <div class="ai-case-existing"><span>已有基础 / 载体</span><p>${esc(item.existingBase)}</p></div>
+                    <div class="ai-case-scenes"><span>场景清单 / 待核验</span><ul>${item.sceneList.map((scene) => `<li>${esc(scene)}</li>`).join("")}</ul></div>
+                  </article>`;
+              }).join("")}
+            </div>
+            <div class="ai-inline-note">${icon("info")}<span>${esc(data.meta.casePolicy)}</span></div>
+          </section>
+
+          <section class="ai-block" aria-labelledby="aiOfferTitle">
+            <div class="ai-block-head">
+              <span class="ai-block-no">03</span>
+              <div><span class="eyebrow">SERVICE PROVIDER OPPORTUNITIES</span><h2 id="aiOfferTitle">${esc(page.offers.title)}</h2></div>
+              <p>${esc(page.offers.lead)}</p>
+            </div>
+            <div class="ai-offer-list">
+              ${page.offers.items.map((item, index) => `
+                <article class="ai-offer-card">
+                  <div class="ai-offer-rail"><span>${String(index + 1).padStart(2, "0")}</span><b>${esc(item.priority)}</b><em>${esc(DATA.priorities[item.priority]?.label || "机会研判")}</em></div>
+                  <div class="ai-offer-main">
+                    <h3>${esc(item.name)}</h3>
+                    <div class="ai-offer-specs">
+                      <div class="ai-offer-spec ai-offer-spec--product"><span>产品形态 · PRODUCT</span><p>${esc(item.productForm)}</p></div>
+                      <div class="ai-offer-spec"><span>谁会付费 · PAYER</span><p>${esc(item.payer)}</p></div>
+                      <div class="ai-offer-spec ai-offer-spec--pay"><span>付费逻辑 · REVENUE</span><p>${esc(item.payLogic)}</p></div>
+                      <div class="ai-offer-spec"><span>首单 / 试点 · FIRST PILOT</span><p>${esc(item.entry)}</p></div>
+                    </div>
+                    <div class="ai-offer-foot">
+                      <span><b>壁垒</b>${esc(item.moat)}</span>
+                      <span><b>验证指标</b>${esc(item.kpi)}</span>
+                    </div>
+                  </div>
+                </article>`).join("")}
+            </div>
+          </section>
+
+          <section class="ai-block" aria-labelledby="aiPolicyTitle">
+            <div class="ai-block-head">
+              <span class="ai-block-no">04</span>
+              <div><span class="eyebrow">POLICY ANCHORS</span><h2 id="aiPolicyTitle">${esc(page.policy.title)}</h2></div>
+              <p>${esc(page.policy.lead)}</p>
+            </div>
+            <div class="ai-policy-grid">
+              <div class="ai-quote-list">
+                ${page.policy.quotes.map((quote, index) => `
+                  <figure class="ai-policy-quote">
+                    <span class="ai-quote-no">引文 ${String(index + 1).padStart(2, "0")}</span>
+                    <blockquote>“${esc(quote.quote)}”</blockquote>
+                    <figcaption><strong>${esc(quote.source)}</strong><span>${esc(quote.status)}</span></figcaption>
+                  </figure>`).join("")}
+              </div>
+              <aside class="ai-policy-side">
+                <span class="eyebrow">POLICY → BUSINESS</span>
+                <h3>落到生意上</h3>
+                ${page.policy.translations.map((item) => `<div class="ai-translation"><strong>${esc(item.title)}</strong><p>${esc(item.desc)}</p></div>`).join("")}
+                <div class="ai-policy-boundary">${icon("alert")}<p><strong>引文边界</strong>${esc(page.policy.boundary)}</p></div>
+              </aside>
+            </div>
+            <div class="ai-inline-note">${icon("file")}<span>${esc(data.meta.policyPolicy)}</span></div>
+          </section>
+
+          <nav class="ai-prev-next" aria-label="相邻 AI 二级页面">
+            <a href="#/ai/${previous.id}"><span>上一页 · ${esc(previous.index)}</span><strong>${esc(previous.navTitle)}</strong></a>
+            <a href="#/ai/${next.id}" class="is-next"><span>下一页 · ${esc(next.index)}</span><strong>${esc(next.navTitle)}</strong>${icon("arrowRight")}</a>
+          </nav>
+          <div class="ai-source-note">${icon("info")}<span><strong>数据更新：</strong>${esc(data.meta.updated)} · 四块内容分别来自 <code>what</code>、<code>where</code>、<code>offers</code>、<code>policy</code>，可在 <code>outputs/data/ai-services-data.json</code> 独立替换。${esc(data.meta.sourceBoundary)}</span></div>
+        </div>
+      </div>`;
+  }
+
+  function syncAiMenu(pageId) {
+    document.querySelectorAll("[data-ai-menu]").forEach((link) => {
+      const active = link.dataset.aiMenu === pageId;
+      link.classList.toggle("is-current", active);
+      if (active) link.setAttribute("aria-current", "page");
+      else link.removeAttribute("aria-current");
+    });
+    document.querySelectorAll(".mobile-ai-links a").forEach((link) => {
+      const active = link.getAttribute("href") === `#/ai/${pageId}`;
+      link.classList.toggle("is-current", active);
+      if (active) link.setAttribute("aria-current", "page");
+      else link.removeAttribute("aria-current");
+    });
+    const parentLink = document.querySelector('[data-nav="ai"]');
+    if (parentLink) parentLink.setAttribute("aria-expanded", "false");
+  }
+
+  async function renderAiPage(pageId) {
+    disposeMapCharts();
+    state.route = "ai";
+    setActiveNav("ai");
+    closeMobileNav();
+    app.innerHTML = aiLoadingTemplate();
+    window.scrollTo({ top: 0, behavior: "auto" });
+    try {
+      const data = await loadAiAssets();
+      if (state.route !== "ai") return;
+      const requested = pageId || data.pages[0].id;
+      const page = aiPageById(requested) || data.pages[0];
+      if (!aiPageById(requested)) history.replaceState(null, "", `#/ai/${page.id}`);
+      app.innerHTML = aiPageTemplate(data, page);
+      hydrateStaticIcons(app);
+      syncAiMenu(page.id);
+      document.title = `${page.title}｜AI+生产性服务｜赣州制造服务机会图谱`;
+    } catch (error) {
+      if (state.route !== "ai") return;
+      app.innerHTML = aiErrorTemplate(error?.message);
+      hydrateStaticIcons(app);
+    }
+  }
+
+  function aiRouteIdFromHash(hash) {
+    if (hash === "#/ai" || hash === "#/ai/") return null;
+    return decodeURIComponent(hash.replace("#/ai/", "").split("?")[0]);
+  }
+
+  /* -----------------------------------------------------------------------
    * EVENTS & ROUTING
    * --------------------------------------------------------------------- */
 
@@ -2269,6 +2540,12 @@
     if (event.target.closest("[data-map-retry]")) {
       state.map.loadPromise = null;
       renderMapPage(state.map.selectedId);
+      return;
+    }
+
+    if (event.target.closest("[data-ai-retry]")) {
+      state.ai.loadPromise = null;
+      renderAiPage(null);
       return;
     }
 
@@ -2493,6 +2770,18 @@
     btn.setAttribute("aria-expanded", String(willOpen));
   });
 
+  const aiNavDropdown = document.querySelector(".nav-dropdown");
+  const aiNavTrigger = aiNavDropdown?.querySelector('[data-nav="ai"]');
+  if (aiNavDropdown && aiNavTrigger) {
+    const setAiExpanded = (value) => aiNavTrigger.setAttribute("aria-expanded", String(value));
+    aiNavDropdown.addEventListener("mouseenter", () => setAiExpanded(true));
+    aiNavDropdown.addEventListener("mouseleave", () => setAiExpanded(false));
+    aiNavDropdown.addEventListener("focusin", () => setAiExpanded(true));
+    aiNavDropdown.addEventListener("focusout", (event) => {
+      if (!aiNavDropdown.contains(event.relatedTarget)) setAiExpanded(false);
+    });
+  }
+
   /* Header navigation links work both on home and from county detail pages. */
   document.querySelectorAll(".main-nav a, .mobile-nav a").forEach((link) => {
     const href = link.getAttribute("href") || "";
@@ -2507,7 +2796,9 @@
   window.addEventListener("hashchange", () => {
     closeMobileNav();
     const hash = location.hash;
-    if (hash === "#/map" || hash.startsWith("#/map/")) {
+    if (hash === "#/ai" || hash.startsWith("#/ai/")) {
+      renderAiPage(aiRouteIdFromHash(hash));
+    } else if (hash === "#/map" || hash.startsWith("#/map/")) {
       const mapId = hash.startsWith("#/map/")
         ? decodeURIComponent(hash.replace("#/map/", "").split("?")[0])
         : null;
@@ -2524,7 +2815,9 @@
   function boot() {
     hydrateStaticIcons(document);
     const initialHash = location.hash;
-    if (initialHash === "#/map" || initialHash.startsWith("#/map/")) {
+    if (initialHash === "#/ai" || initialHash.startsWith("#/ai/")) {
+      renderAiPage(aiRouteIdFromHash(initialHash));
+    } else if (initialHash === "#/map" || initialHash.startsWith("#/map/")) {
       const mapId = initialHash.startsWith("#/map/")
         ? decodeURIComponent(initialHash.replace("#/map/", "").split("?")[0])
         : null;

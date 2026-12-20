@@ -17,6 +17,11 @@ const assets = [
     source: path.join(dataDir, "ganzhou-map.geojson"),
     target: path.join(dataDir, "ganzhou-map-geojson.fallback.js"),
     global: "__ATLAS_MAP_GEOJSON__"
+  },
+  {
+    source: path.join(dataDir, "ai-services-data.json"),
+    target: path.join(dataDir, "ai-services-data.fallback.js"),
+    global: "__ATLAS_AI_DATA__"
   }
 ];
 
