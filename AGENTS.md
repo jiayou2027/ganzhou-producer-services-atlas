@@ -9,6 +9,9 @@ This repository publishes a static, offline-capable industrial research atlas fo
 - Keep the site dependency-free: plain HTML, CSS, and JavaScript. Do not add a framework or build step unless the task explicitly requires it.
 - Treat `outputs/index.html`, `outputs/styles.css`, `outputs/data.js`, and `outputs/app.js` as the production site.
 - Preserve hash routing (`#/county/<id>`) so the site works on GitHub Pages and from the local filesystem.
+- The investor industry map lives at `#/map` and `#/map/<county-id>`; preserve its ECharts + GeoJSON linkage and breadcrumb reset.
+- Standard GeoJSON contains 18 administrative units. Never invent polygon boundaries for 蓉江新区 or 赣州经开区; keep them as clickable point overlays.
+- Keep `outputs/data/ganzhou-map-data.json` and `outputs/data/ganzhou-map.geojson` as the canonical map inputs. After editing either, run `npm run sync:map` so `file://` fallbacks stay identical.
 - Do not blur evidence labels:
   - `材料口径` and `规划目标`: supplied material, not independently verified.
   - `方向初筛`: directional industry screening, with no unverified numeric claims.
@@ -21,7 +24,7 @@ This repository publishes a static, offline-capable industrial research atlas fo
 
 1. Edit data in `outputs/data.js` and rendering/interactions in `outputs/app.js`.
 2. Run `npm run validate` (or `npm.cmd run validate` in restricted PowerShell environments).
-3. For UI or routing changes, also run a real-browser check at 1440px and 390px widths.
+3. For UI or routing changes, also run a real-browser check at 1440px and 390px widths. Map changes must verify all 20 click targets, hover tooltips, filters, three linked charts, breadcrumb reset, and both `http://` and `file://`.
 4. Update `README.md` or `outputs/README.md` when structure, deployment, or data conventions change.
 
 ## Deployment

@@ -33,6 +33,18 @@
     route: "home",
     pendingOpp: null,
     pendingSection: null,
+    map: {
+      data: null,
+      geo: null,
+      selectedId: null,
+      filter: "all",
+      metricMode: "scale",
+      loading: false,
+      loadPromise: null,
+      mapChart: null,
+      charts: {},
+      resizeTimer: null
+    },
     explorer: { group: "all", track: "all", query: "" },
     matrix: { track: "all", selected: "m07" },
     compare: loadCompare(),
@@ -414,6 +426,7 @@
   }
 
   function renderHome() {
+    disposeMapCharts();
     state.route = "home";
     document.title = "赣州制造服务机会图谱｜20 区县制造业底盘与生产性服务机会";
     setActiveNav("overview");
@@ -974,6 +987,7 @@
       location.hash = "#/";
       return;
     }
+    disposeMapCharts();
     state.route = "county";
     document.title = `${county.name}｜${county.title}｜赣州制造服务机会图谱`;
     setActiveNav("counties");
@@ -1237,6 +1251,979 @@
   }
 
   /* -----------------------------------------------------------------------
+   * GANZHOU INDUSTRY MAP
+   * --------------------------------------------------------------------- */
+
+  function loadScriptOnce(src) {
+    return new Promise((resolve, reject) => {
+      const existing = document.querySelector(`script[data-atlas-src="${src}"]`);
+      if (existing) {
+        if (existing.dataset.loaded === "true") resolve();
+        else {
+          existing.addEventListener("load", resolve, { once: true });
+          existing.addEventListener("error", () => reject(new Error(`无法加载 ${src}`)), { once: true });
+        }
+        return;
+      }
+      const script = document.createElement("script");
+      script.src = src;
+      script.dataset.atlasSrc = src;
+      script.onload = () => {
+        script.dataset.loaded = "true";
+        resolve();
+      };
+      script.onerror = () => reject(new Error(`无法加载 ${src}`));
+      document.head.appendChild(script);
+    });
+  }
+
+  async function loadMapAssets() {
+    const mapState = state.map;
+    if (mapState.data && mapState.geo && window.echarts) return;
+    if (mapState.loadPromise) return mapState.loadPromise;
+    mapState.loading = true;
+    mapState.loadPromise = (async () => {
+      if (!window.echarts) await loadScriptOnce("./vendor/echarts.min.js");
+
+      let data;
+      let geo;
+      if (location.protocol === "file:") {
+        // file:// pages cannot fetch local JSON. Use auto-generated mirrors of the same JSON files.
+        await loadScriptOnce("./data/ganzhou-map-data.fallback.js");
+        await loadScriptOnce("./data/ganzhou-map-geojson.fallback.js");
+        data = window.__ATLAS_MAP_DATA__;
+        geo = window.__ATLAS_MAP_GEOJSON__;
+      } else {
+        try {
+          const [dataResponse, geoResponse] = await Promise.all([
+            fetch("./data/ganzhou-map-data.json"),
+            fetch("./data/ganzhou-map.geojson")
+          ]);
+          if (!dataResponse.ok || !geoResponse.ok) throw new Error("地图数据文件读取失败");
+          data = await dataResponse.json();
+          geo = await geoResponse.json();
+        } catch (error) {
+          await loadScriptOnce("./data/ganzhou-map-data.fallback.js");
+          await loadScriptOnce("./data/ganzhou-map-geojson.fallback.js");
+          data = window.__ATLAS_MAP_DATA__;
+          geo = window.__ATLAS_MAP_GEOJSON__;
+          if (!data || !geo) throw error;
+        }
+      }
+
+      if (!data?.counties || data.counties.length !== 20) throw new Error("地图数据必须包含 20 个观察单元");
+      if (!geo?.features || geo.features.length !== 18) throw new Error("标准赣州 GeoJSON 应包含 18 个行政区县");
+      if (!window.echarts) throw new Error("ECharts 未成功加载");
+
+      mapState.data = data;
+      mapState.geo = geo;
+      mapState.loading = false;
+      window.echarts.registerMap(data.meta.mapKey, geo);
+    })();
+
+    try {
+      await mapState.loadPromise;
+    } catch (error) {
+      mapState.loading = false;
+      throw error;
+    }
+  }
+
+  function disposeMapCharts() {
+    const mapState = state.map;
+    Object.values(mapState.charts).forEach((chart) => {
+      if (chart && !chart.isDisposed()) chart.dispose();
+    });
+    if (mapState.mapChart && !mapState.mapChart.isDisposed()) mapState.mapChart.dispose();
+    mapState.mapChart = null;
+    mapState.charts = {};
+  }
+
+  function mapLoadingTemplate() {
+    return `
+      <div class="map-page map-page--loading">
+        <div class="map-loading-inner">
+          <span class="map-loading-mark">${icon("map")}</span>
+          <span class="eyebrow">GANZHOU INDUSTRY ATLAS</span>
+          <h1>正在加载赣南 20 区县产业地图</h1>
+          <p>读取标准 GeoJSON、产业数据与 ECharts 图表组件…</p>
+          <div class="map-loading-bar"><i></i></div>
+        </div>
+      </div>`;
+  }
+
+  function mapErrorTemplate(message) {
+    return `
+      <div class="map-page map-page--loading">
+        <div class="map-loading-inner map-loading-inner--error">
+          <span class="map-loading-mark">${icon("alert")}</span>
+          <span class="eyebrow">MAP LOAD ERROR</span>
+          <h1>产业地图暂时无法加载</h1>
+          <p>${esc(message || "请检查本地数据文件，或在联网环境中刷新页面。")}</p>
+          <button class="btn btn-primary" type="button" data-map-retry>${icon("refresh")}重新加载</button>
+        </div>
+      </div>`;
+  }
+
+  function mapPageTemplate(data) {
+    const meta = data.meta;
+    return `
+      <div class="map-page" style="--map-ink:#10231e;--map-paper:#f3f5ef">
+        <section class="map-head-band">
+          <div class="map-head-inner">
+            <div class="map-head-copy">
+              <span class="eyebrow">${esc(data.cityOverview.kicker)}</span>
+              <nav class="map-breadcrumb" id="mapBreadcrumb" aria-label="产业地图面包屑"></nav>
+              <h1>赣南20区县产业地图</h1>
+              <p>点击一个区县，立刻看清它的产业底盘、链条环节与可切入的生产性服务机会。</p>
+            </div>
+            <div class="map-head-status" aria-label="地图规格">
+              <div><strong>18</strong><span>标准行政边界</span></div>
+              <div><strong>2</strong><span>功能区点位叠加</span></div>
+              <div><strong>${data.counties.reduce((sum, county) => sum + county.serviceOpportunities.length, 0)}</strong><span>服务机会</span></div>
+              <em>${icon("shield")}${esc(meta.status)}</em>
+            </div>
+          </div>
+        </section>
+
+        <div class="map-page-body">
+          <section class="map-filter-panel" aria-label="产业筛选与图例">
+            <div class="map-filter-heading">
+              <div>
+                <span class="map-filter-title">按产业类型筛选</span>
+                <small>同一区县可对应多个产业；功能区以点位标记参与筛选</small>
+              </div>
+              <button class="map-all-btn" type="button" data-map-reset>${icon("target")}全市总览</button>
+            </div>
+            <div class="map-filter-chips" id="mapFilterChips"></div>
+          </section>
+
+          <div class="map-dashboard-grid">
+            <section class="map-board-card" aria-labelledby="mapScopeTitle">
+              <div class="map-board-head">
+                <div>
+                  <span class="eyebrow">CLICK TO EXPLORE</span>
+                  <h2 id="mapScopeTitle">赣州市 · 全市总览</h2>
+                </div>
+                <div class="map-board-meta">
+                  <span>${icon("map")} 标准 GeoJSON</span>
+                  <span>${icon("layers")} ECharts 联动</span>
+                </div>
+              </div>
+              <div class="map-chart-frame">
+                <div id="industryMapChart" class="map-echart-map" role="img" aria-label="赣州市 18 个行政区县与蓉江新区、赣州经开区 2 个功能区点位的交互式产业地图"></div>
+                <div class="map-chart-float-hint">${icon("compass")}<span>悬浮看指标 · 点击钻取 · 滚轮或双指缩放</span></div>
+              </div>
+              <div class="map-board-foot">
+                <div class="map-legend-cities">
+                  ${data.industryFilters.map((filter) => `<span><i style="background:${filter.color}"></i>${esc(filter.name)}</span>`).join("")}
+                </div>
+                <p><strong>点标记：</strong>蓉江新区、赣州经开区不在标准 18 区县 GeoJSON 中，以示意点位叠加，不编造边界。</p>
+              </div>
+            </section>
+
+            <aside class="district-panel" id="mapDistrictPanel" aria-live="polite"></aside>
+          </div>
+
+          <section class="map-chart-grid" aria-label="区县与全市产业联动图表">
+            <article class="map-chart-card">
+              <div class="map-chart-card-head">
+                <div><h2 id="structureChartTitle">产业结构图</h2><p id="structureChartNote">区县覆盖数 · 同一县可多标签</p></div>
+                <span class="map-chart-badge" id="structureChartBadge">全市</span>
+              </div>
+              <div id="mapStructureChart" class="map-echart-small" role="img" aria-label="产业结构联动图"></div>
+            </article>
+            <article class="map-chart-card">
+              <div class="map-chart-card-head">
+                <div><h2 id="priorityChartTitle">服务机会优先级图</h2><p id="priorityChartNote">机会数 · 编辑研判</p></div>
+                <span class="map-chart-badge" id="priorityChartBadge">全市</span>
+              </div>
+              <div id="mapPriorityChart" class="map-echart-small" role="img" aria-label="生产性服务机会优先级联动图"></div>
+            </article>
+            <article class="map-chart-card">
+              <div class="map-chart-card-head">
+                <div><h2 id="comparisonChartTitle">企业数量 / 营收对比</h2><p id="comparisonChartNote">仅展示材料口径数据</p></div>
+                <div class="map-metric-switch" role="group" aria-label="对比指标切换">
+                  <button type="button" data-map-metric="scale">规模指标</button>
+                  <button type="button" data-map-metric="enterprise">企业数量</button>
+                </div>
+              </div>
+              <div id="mapComparisonChart" class="map-echart-small" role="img" aria-label="企业数量与营收规模对比联动图"></div>
+            </article>
+          </section>
+
+          <div class="map-data-note">
+            ${icon("info")}
+            <p><strong>数据口径：</strong>${esc(meta.dataPolicy)} 标准边界来源：DataV GeoAtlas 政务边界数据；正式发布或测绘用途请以自然资源主管部门标准地图为准。</p>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  function mapData() {
+    return state.map.data;
+  }
+
+  function mapCountyById(id) {
+    return mapData()?.counties.find((county) => county.id === id) || null;
+  }
+
+  function mapCountyByName(name) {
+    return mapData()?.counties.find((county) => county.mapFeatureName === name || county.name === name) || null;
+  }
+
+  function mapFilterById(id) {
+    return mapData()?.industryFilters.find((filter) => filter.id === id) || null;
+  }
+
+  function mapTrackById(id) {
+    return mapData()?.serviceTracks.find((track) => track.id === id) || null;
+  }
+
+  function mapCountyMatches(county, filterId) {
+    return filterId === "all" || county.industryIds.includes(filterId);
+  }
+
+  function countiesForMapFilter(filterId, includeSelected) {
+    const data = mapData();
+    if (!data) return [];
+    const selected = includeSelected ? mapCountyById(state.map.selectedId) : null;
+    return data.counties.filter((county) => mapCountyMatches(county, filterId) || county.id === selected?.id);
+  }
+
+  function hexToRgb(hex) {
+    const clean = String(hex || "#64716c").replace("#", "");
+    const value = clean.length === 3 ? clean.split("").map((char) => char + char).join("") : clean;
+    return {
+      r: parseInt(value.slice(0, 2), 16),
+      g: parseInt(value.slice(2, 4), 16),
+      b: parseInt(value.slice(4, 6), 16)
+    };
+  }
+
+  function mixHex(color, target, ratio) {
+    const a = hexToRgb(color);
+    const b = hexToRgb(target || "#ffffff");
+    const mix = (x, y) => Math.round(x + (y - x) * ratio).toString(16).padStart(2, "0");
+    return `#${mix(a.r, b.r)}${mix(a.g, b.g)}${mix(a.b, b.b)}`;
+  }
+
+  function primaryMapColor(county, filterId) {
+    const filter = mapFilterById(filterId === "all" ? county.industryIds[0] : filterId);
+    return filter?.color || "#15877a";
+  }
+
+  function renderMapFilterChips() {
+    const host = document.getElementById("mapFilterChips");
+    const data = mapData();
+    if (!host || !data) return;
+    const active = state.map.filter;
+    host.innerHTML = `
+      <button class="map-filter-chip ${active === "all" ? "is-active" : ""}" type="button" data-map-filter="all" aria-pressed="${active === "all"}">
+        <i style="background:#10231e"></i><span>全部产业</span><b>${data.counties.length}</b>
+      </button>
+      ${data.industryFilters.map((filter) => {
+        const count = data.counties.filter((county) => county.industryIds.includes(filter.id)).length;
+        return `<button class="map-filter-chip ${active === filter.id ? "is-active" : ""}" type="button" data-map-filter="${filter.id}" aria-pressed="${active === filter.id}" style="--filter-color:${filter.color};--filter-soft:${mixHex(filter.color, "#ffffff", 0.86)}" title="${esc(filter.desc)}"><i style="background:${filter.color}"></i><span>${esc(filter.name)}</span><b>${count}</b></button>`;
+      }).join("")}`;
+  }
+
+  function renderMapBreadcrumb(county) {
+    const host = document.getElementById("mapBreadcrumb");
+    if (!host) return;
+    if (!county) {
+      host.innerHTML = `<span class="is-current" aria-current="page">赣州市</span><span class="sep">/</span><span>全市总览</span>`;
+      return;
+    }
+    host.innerHTML = `<a href="#/map" title="返回全市视图">赣州市</a><span class="sep">›</span><span class="is-current" aria-current="page">${esc(county.name)}</span><span class="map-back-hint">点击“赣州市”返回全市</span>`;
+  }
+
+  function mapTooltipHtml(params) {
+    const county = params.data?.countyId ? mapCountyById(params.data.countyId) : mapCountyByName(params.name);
+    if (!county) return "";
+    const scale = county.metrics.scale;
+    const primaryFilter = mapFilterById(county.industryIds[0]);
+    const isPoint = county.geometryMode === "point";
+    return `
+      <div class="map-tip">
+        <div class="map-tip-top"><strong>${esc(county.name)}</strong><span>${isPoint ? "功能区点位" : "标准行政边界"}</span></div>
+        <div class="map-tip-industry"><i style="background:${primaryFilter?.color || "#15877a"}"></i>${esc(county.leadIndustry)}</div>
+        <div class="map-tip-metric"><b>${esc(scale.display)}</b><span>${esc(scale.label)} · ${esc(scale.status)}</span></div>
+        <div class="map-tip-sub">${esc(county.role)} · ${county.serviceOpportunities.length} 个服务机会</div>
+        <div class="map-tip-hint">点击钻取区县产业与服务机会 →</div>
+      </div>`;
+  }
+
+  function mapPanelTemplate(county) {
+    const data = mapData();
+    if (!county) {
+      const overview = data.cityOverview;
+      return `
+        <div class="panel-cover panel-cover--city">
+          <div class="panel-cover-top"><span class="eyebrow">${esc(overview.kicker)}</span><span class="panel-geo-badge">${icon("map")}全市视图</span></div>
+          <h2>赣州市 <small>全市总览</small></h2>
+          <p class="panel-summary panel-summary--lead">${esc(overview.headline)}</p>
+          <p class="panel-summary">${esc(overview.summary)}</p>
+          <div class="panel-metric-grid">
+            ${overview.metrics.map((metric) => `<div><strong>${esc(metric.value)}<small>${esc(metric.unit)}</small></strong><span>${esc(metric.label)}</span><em>${esc(metric.note)}</em></div>`).join("")}
+          </div>
+        </div>
+        <div class="panel-body">
+          <section class="panel-section">
+            <h3>怎么读这张地图</h3>
+            <p>${esc(overview.readingGuide)}</p>
+          </section>
+          <section class="panel-section">
+            <h3>全市优先关注的服务卡位</h3>
+            <div class="panel-callout-list">
+              ${overview.priorityCallouts.map((item, index) => {
+                const track = mapTrackById(item.track);
+                return `<button type="button" class="panel-callout" data-map-county="${item.countyId}" style="--opp-color:${track.color}">
+                  <span class="panel-callout-no">${String(index + 1).padStart(2, "0")}</span>
+                  <span><strong>${esc(item.name)}</strong><small>${esc(item.countyName)} · ${esc(item.trackName)}</small></span>
+                  ${icon("arrowUpRight")}
+                </button>`;
+              }).join("")}
+            </div>
+          </section>
+          <section class="panel-section panel-section--compact">
+            <h3>数据透明度</h3>
+            <div class="panel-data-tags">
+              <span class="kind-tag material">材料口径 4 项规模</span>
+              <span class="kind-tag target">规划目标 1 项</span>
+              <span class="kind-tag direction">待补充 · 不估算</span>
+              <span class="map-sample-tag">产业结构示例</span>
+            </div>
+          </section>
+        </div>`;
+    }
+
+    const primary = mapFilterById(county.industryIds[0]);
+    const scale = county.metrics.scale;
+    const enterprise = county.metrics.enterprise;
+    const isPoint = county.geometryMode === "point";
+    return `
+      <div class="panel-cover" style="--panel-accent:${primary?.color || "#15877a"}">
+        <div class="panel-cover-top"><span class="eyebrow">DISTRICT BRIEF · ${esc(county.groupName)}</span><span class="panel-geo-badge">${icon(isPoint ? "layers" : "map")}${isPoint ? "点位叠加" : "标准边界"}</span></div>
+        <h2>${esc(county.name)}</h2>
+        <div class="panel-lead-industry"><i></i>${esc(county.leadIndustry)}<span>${esc(county.role)}</span></div>
+        <p class="panel-summary panel-summary--lead">${esc(county.summary)}</p>
+        <div class="panel-metric-grid">
+          <div><strong>${esc(scale.display)}</strong><span>${esc(scale.label)}</span><em>${esc(scale.status)}${scale.value !== null ? ` · ${esc(scale.note)}` : ""}</em></div>
+          <div><strong>${esc(enterprise.display)}</strong><span>${esc(enterprise.label)}</span><em>${esc(enterprise.status)}${enterprise.value !== null ? ` · ${esc(enterprise.note)}` : ""}</em></div>
+          <div><strong>3<small>项</small></strong><span>生产性服务机会</span><em>含付费方、首单产品与 90 天验证</em></div>
+          <div><strong>${isPoint ? "点位" : "边界"}</strong><span>${isPoint ? "示意位置，待官方核准" : "标准 GeoJSON 行政区县"}</span><em>${esc(county.coordinateNote)}</em></div>
+        </div>
+      </div>
+      <div class="panel-body">
+        <section class="panel-section">
+          <div class="panel-section-title"><h3>主导产业与产业现状</h3><span class="panel-status-tag">${esc(primary?.name || county.leadIndustry)}</span></div>
+          <p>${esc(county.industryStatus)}</p>
+          <div class="panel-gap"><strong>结构矛盾 / 服务入口</strong><span>${esc(county.structuralGap)}</span></div>
+        </section>
+        <section class="panel-section">
+          <h3>代表企业 / 关键平台 / 链条环节</h3>
+          ${county.representativeEnterprises.length
+            ? `<div class="panel-entity-list">${county.representativeEnterprises.map((name) => `<span>${icon("building")}${esc(name)}</span>`).join("")}</div>`
+            : `<p class="panel-muted-note">${icon("info")}<span>${esc(county.representativeEntitiesNote)}</span></p>`}
+          ${county.representativeEnterprises.length ? `<p class="panel-entity-note">${esc(county.representativeEntitiesNote)}</p>` : ""}
+          <div class="panel-chain-title">关键链条环节</div>
+          <div class="panel-chain-list">${county.chainLinks.map((link, index) => `<span><b>${String(index + 1).padStart(2, "0")}</b>${esc(link)}</span>`).join("")}</div>
+        </section>
+        <section class="panel-section">
+          <div class="panel-section-title"><h3>十五五发展方向</h3><span class="kind-tag direction">研究梳理</span></div>
+          <p>${esc(county.fifteenthFive)}</p>
+          <p class="panel-source-micro">${esc(county.fifteenthFiveStatus)}</p>
+        </section>
+        <section class="panel-section panel-section--opportunities">
+          <div class="panel-section-title"><h3>我们能在那里做什么</h3><span class="kind-tag direction">编辑研判</span></div>
+          <div class="panel-opportunity-list">
+            ${county.serviceOpportunities.map((opp, index) => {
+              const track = mapTrackById(opp.track);
+              return `<article class="panel-opportunity" style="--opp-color:${track.color};--opp-soft:${track.soft}">
+                <div class="panel-opp-head"><span><b>${esc(opp.priority)}</b>${esc(DATA.priorities[opp.priority]?.label || "机会研判")}</span><em>${esc(track.name)}</em></div>
+                <h4>${String(index + 1).padStart(2, "0")} · ${esc(opp.name)}</h4>
+                <p>${esc(opp.headline)}</p>
+                <dl><div><dt>首单产品</dt><dd>${esc(opp.offer)}</dd></div><div><dt>谁会付费</dt><dd>${esc(opp.payer)}</dd></div></dl>
+              </article>`;
+            }).join("")}
+          </div>
+          <a class="panel-full-link" href="#/county/${county.id}">查看 ${esc(county.name)} 完整区县图谱 ${icon("arrowRight")}</a>
+        </section>
+      </div>`;
+  }
+
+  function updateMapScope(county) {
+    const data = mapData();
+    const title = document.getElementById("mapScopeTitle");
+    const activeFilter = mapFilterById(state.map.filter);
+    if (title) {
+      if (county) title.textContent = `当前钻取：${county.name} · ${county.leadIndustry}`;
+      else if (activeFilter) {
+        const count = data.counties.filter((item) => item.industryIds.includes(activeFilter.id)).length;
+        title.textContent = `${activeFilter.name} · 匹配 ${count} 个观察单元`;
+      } else title.textContent = "赣州市 · 全市总览";
+    }
+    document.querySelectorAll("[data-map-filter]").forEach((button) => {
+      const active = button.dataset.mapFilter === state.map.filter;
+      button.classList.toggle("is-active", active);
+      button.setAttribute("aria-pressed", String(active));
+    });
+  }
+
+  function mapChartOption() {
+    const data = mapData();
+    const filterId = state.map.filter;
+    const selectedId = state.map.selectedId;
+    const filter = mapFilterById(filterId);
+    const regions = data.counties.filter((county) => county.geometryMode === "boundary").map((county) => {
+      const match = mapCountyMatches(county, filterId);
+      const selected = county.id === selectedId;
+      const color = primaryMapColor(county, filterId);
+      const areaColor = selected
+        ? mixHex(color, "#ffffff", 0.08)
+        : match
+          ? mixHex(color, "#ffffff", filterId === "all" ? 0.48 : 0.38)
+          : "#e4e9e4";
+      return {
+        name: county.mapFeatureName,
+        itemStyle: {
+          areaColor,
+          borderColor: selected ? "#10231e" : "#ffffff",
+          borderWidth: selected ? 3 : 1.25,
+          shadowBlur: selected ? 18 : 0,
+          shadowColor: selected ? "rgba(16,35,30,.28)" : "transparent"
+        },
+        emphasis: {
+          itemStyle: {
+            areaColor: match ? mixHex(color, "#ffffff", selected ? 0.04 : 0.18) : "#d5ddd7",
+            borderColor: match ? "#10231e" : "#9aa9a2",
+            borderWidth: 2
+          },
+          label: { show: true, color: "#10231e", fontWeight: "bold" }
+        }
+      };
+    });
+
+    const pointData = data.counties.filter((county) => county.geometryMode === "point").map((county) => {
+      const match = mapCountyMatches(county, filterId);
+      const selected = county.id === selectedId;
+      const color = primaryMapColor(county, filterId);
+      return {
+        name: county.name,
+        countyId: county.id,
+        value: [county.coordinates[0], county.coordinates[1], match ? 1 : 0],
+        symbol: "diamond",
+        symbolSize: selected ? 25 : 19,
+        itemStyle: {
+          color: match ? (selected ? "#f16a43" : color) : "#aebbb5",
+          borderColor: selected ? "#10231e" : "#ffffff",
+          borderWidth: selected ? 3 : 2,
+          opacity: match ? 1 : 0.48,
+          shadowBlur: selected ? 14 : 5,
+          shadowColor: selected ? "rgba(16,35,30,.35)" : "rgba(16,35,30,.16)"
+        },
+        label: {
+          show: true,
+          silent: true,
+          position: county.id === "jingkai" ? "left" : "right",
+          distance: 7,
+          formatter: county.shortName,
+          color: match ? "#10231e" : "#7f8e87",
+          backgroundColor: "rgba(255,255,255,.9)",
+          borderColor: selected ? "#10231e" : "rgba(16,35,30,.12)",
+          borderWidth: 1,
+          borderRadius: 3,
+          padding: [3, 5],
+          fontSize: 10,
+          fontWeight: 700
+        },
+        emphasis: { scale: 1.28, label: { show: true } }
+      };
+    });
+
+    return {
+      animationDuration: 450,
+      animationDurationUpdate: 360,
+      tooltip: {
+        trigger: "item",
+        confine: true,
+        backgroundColor: "transparent",
+        borderWidth: 0,
+        padding: 0,
+        extraCssText: "box-shadow:none;",
+        formatter: mapTooltipHtml
+      },
+      geo: {
+        map: data.meta.mapKey,
+        roam: true,
+        zoom: 1.06,
+        scaleLimit: { min: 0.9, max: 3.5 },
+        layoutCenter: ["50%", "50%"],
+        layoutSize: "96%",
+        aspectScale: 0.86,
+        selectedMode: false,
+        label: { show: false },
+        itemStyle: { areaColor: "#e4e9e4", borderColor: "#ffffff", borderWidth: 1.2 },
+        emphasis: { label: { show: false } },
+        tooltip: {
+          show: true,
+          trigger: "item",
+          confine: true,
+          backgroundColor: "transparent",
+          borderWidth: 0,
+          padding: 0,
+          extraCssText: "box-shadow:none;",
+          formatter: mapTooltipHtml
+        },
+        regions
+      },
+      series: [
+        {
+          name: "功能区叠加点位",
+          type: "scatter",
+          coordinateSystem: "geo",
+          geoIndex: 0,
+          z: 12,
+          data: pointData,
+          animationDurationUpdate: 300
+        }
+      ]
+    };
+  }
+
+  function structureChartOption() {
+    const data = mapData();
+    const county = mapCountyById(state.map.selectedId);
+    if (county) {
+      const colors = ["#15877a", "#e8643d", "#2f62d8", "#c69218", "#7958a6"];
+      return {
+        animationDuration: 420,
+        color: colors,
+        tooltip: {
+          trigger: "item",
+          backgroundColor: "#10231e",
+          borderWidth: 0,
+          textStyle: { color: "#fff", fontSize: 11 },
+          formatter: (params) => `${params.name}<br><b>${params.value}%</b> · 示例权重`
+        },
+        legend: {
+          type: "scroll",
+          orient: "vertical",
+          right: 4,
+          top: "center",
+          itemWidth: 8,
+          itemHeight: 8,
+          itemGap: 10,
+          textStyle: { color: "#52645e", fontSize: 10 },
+          formatter: (name) => name.length > 9 ? `${name.slice(0, 9)}…` : name
+        },
+        series: [{
+          name: "产业结构示例",
+          type: "pie",
+          radius: ["48%", "74%"],
+          center: ["34%", "52%"],
+          avoidLabelOverlap: true,
+          itemStyle: { borderColor: "#fff", borderWidth: 2, borderRadius: 3 },
+          label: { show: false },
+          emphasis: { scaleSize: 5, label: { show: false } },
+          data: county.structureSample.items
+        }],
+        graphic: [{
+          type: "text",
+          left: "34%",
+          top: "46%",
+          style: { text: `${county.shortName}\n结构示例`, textAlign: "center", fill: "#53665f", font: "600 10px sans-serif", lineHeight: 15 }
+        }]
+      };
+    }
+
+    const filterId = state.map.filter;
+    const scope = data.counties.filter((countyItem) => mapCountyMatches(countyItem, filterId));
+    const counts = data.industryFilters.map((filter) => ({
+      filter,
+      value: scope.filter((countyItem) => countyItem.industryIds.includes(filter.id)).length
+    })).sort((a, b) => a.value - b.value);
+    return {
+      animationDuration: 420,
+      grid: { left: 78, right: 34, top: 8, bottom: 16 },
+      tooltip: {
+        trigger: "axis",
+        axisPointer: { type: "shadow" },
+        backgroundColor: "#10231e",
+        borderWidth: 0,
+        textStyle: { color: "#fff", fontSize: 11 },
+        formatter: (params) => {
+          const row = params[0];
+          return `${row.name}<br><b>${row.value}</b> 个区县次覆盖`;
+        }
+      },
+      xAxis: { type: "value", show: false, minInterval: 1 },
+      yAxis: {
+        type: "category",
+        data: counts.map((item) => item.filter.name),
+        axisLine: { show: false },
+        axisTick: { show: false },
+        axisLabel: { color: "#52645e", fontSize: 10, margin: 10 }
+      },
+      series: [{
+        type: "bar",
+        barWidth: 11,
+        showBackground: true,
+        backgroundStyle: { color: "#eef2ee", borderRadius: 3 },
+        label: { show: true, position: "right", color: "#364c44", fontSize: 10, fontWeight: 700 },
+        data: counts.map((item) => ({
+          value: item.value,
+          itemStyle: {
+            color: filterId === "all" || filterId === item.filter.id ? item.filter.color : mixHex(item.filter.color, "#ffffff", 0.58),
+            borderRadius: [0, 3, 3, 0]
+          }
+        }))
+      }]
+    };
+  }
+
+  function priorityChartOption() {
+    const data = mapData();
+    const county = mapCountyById(state.map.selectedId);
+    const priorityScore = { A: 3, B: 2, C: 1 };
+    const priorityColors = { A: "#e8643d", B: "#15877a", C: "#c69218" };
+
+    if (county) {
+      const opportunities = county.serviceOpportunities;
+      return {
+        animationDuration: 420,
+        grid: { left: 122, right: 54, top: 12, bottom: 16 },
+        tooltip: {
+          trigger: "axis",
+          axisPointer: { type: "shadow" },
+          backgroundColor: "#10231e",
+          borderWidth: 0,
+          textStyle: { color: "#fff", fontSize: 11 },
+          formatter: (params) => {
+            const row = params[0];
+            const opp = opportunities.find((item) => `${item.name.slice(0, 11)}${item.name.length > 11 ? "…" : ""}` === row.name);
+            return opp ? `<b>${esc(opp.name)}</b><br>${opp.trackName} · ${opp.priority} ${esc(priorityLabel(opp.priority))}` : row.name;
+          }
+        },
+        xAxis: { type: "value", min: 0, max: 3, show: false },
+        yAxis: {
+          type: "category",
+          inverse: true,
+          data: opportunities.map((opp) => `${opp.name.slice(0, 11)}${opp.name.length > 11 ? "…" : ""}`),
+          axisLine: { show: false },
+          axisTick: { show: false },
+          axisLabel: { color: "#425850", fontSize: 10, margin: 10 }
+        },
+        series: [{
+          type: "bar",
+          barWidth: 13,
+          showBackground: true,
+          backgroundStyle: { color: "#eef2ee", borderRadius: 3 },
+          label: {
+            show: true,
+            position: "right",
+            fontSize: 10,
+            fontWeight: 700,
+            formatter: (params) => {
+              const opp = opportunities[params.dataIndex];
+              return `${opp.priority} · ${priorityLabel(opp.priority)}`;
+            },
+            color: "#364c44"
+          },
+          data: opportunities.map((opp) => ({
+            value: priorityScore[opp.priority],
+            itemStyle: { color: mapTrackById(opp.track)?.color || priorityColors[opp.priority], borderRadius: [0, 3, 3, 0] }
+          }))
+        }]
+      };
+    }
+
+    const scope = countiesForMapFilter(state.map.filter, false);
+    const tracks = data.serviceTracks;
+    const priorityOrder = ["A", "B", "C"];
+    return {
+      animationDuration: 420,
+      color: priorityOrder.map((priority) => priorityColors[priority]),
+      legend: {
+        top: 0,
+        right: 4,
+        itemWidth: 9,
+        itemHeight: 9,
+        itemGap: 12,
+        textStyle: { color: "#5a6b64", fontSize: 10 },
+        data: priorityOrder.map((priority) => `${priority} ${priorityLabel(priority)}`)
+      },
+      grid: { left: 118, right: 22, top: 36, bottom: 18 },
+      tooltip: {
+        trigger: "axis",
+        axisPointer: { type: "shadow" },
+        backgroundColor: "#10231e",
+        borderWidth: 0,
+        textStyle: { color: "#fff", fontSize: 11 }
+      },
+      xAxis: { type: "value", minInterval: 1, axisLabel: { color: "#7a8982", fontSize: 9 }, splitLine: { lineStyle: { color: "#e4e9e5" } } },
+      yAxis: {
+        type: "category",
+        inverse: true,
+        data: tracks.map((track) => track.short),
+        axisLine: { show: false },
+        axisTick: { show: false },
+        axisLabel: { color: "#425850", fontSize: 10, margin: 10 }
+      },
+      series: priorityOrder.map((priority, index) => ({
+        name: `${priority} ${priorityLabel(priority)}`,
+        type: "bar",
+        stack: "priority",
+        barWidth: 15,
+        itemStyle: { color: priorityColors[priority], borderRadius: index === priorityOrder.length - 1 ? [0, 3, 3, 0] : 0 },
+        emphasis: { focus: "series" },
+        data: tracks.map((track) => scope.reduce((sum, countyItem) => sum + countyItem.serviceOpportunities.filter((opp) => opp.track === track.id && opp.priority === priority).length, 0))
+      }))
+    };
+  }
+
+  function emptyChartOption(message) {
+    return {
+      graphic: [{
+        type: "group",
+        left: "center",
+        top: "middle",
+        children: [
+          { type: "circle", shape: { cx: 0, cy: -14, r: 14 }, style: { fill: "#eef2ee", stroke: "#cbd5cf", lineWidth: 1 } },
+          { type: "text", style: { x: 0, y: -18, text: "…", textAlign: "center", fill: "#65736d", font: "700 18px sans-serif" } },
+          { type: "text", style: { x: 0, y: 16, text: message, textAlign: "center", fill: "#65736d", font: "500 11px sans-serif" } }
+        ]
+      }]
+    };
+  }
+
+  function comparisonChartOption() {
+    const data = mapData();
+    const county = mapCountyById(state.map.selectedId);
+    const field = state.map.metricMode === "scale" ? "scale" : "enterprise";
+    const scope = county
+      ? data.counties.filter((item) => item.industryIds.includes(county.industryIds[0]))
+      : countiesForMapFilter(state.map.filter, false);
+    const entries = scope.map((item) => ({ county: item, metric: item.metrics[field] }))
+      .filter((entry) => entry.metric.value !== null && (county || entry.metric.status !== "规划目标"))
+      .sort((a, b) => b.metric.value - a.metric.value);
+
+    if (!entries.length) {
+      return emptyChartOption(field === "scale" ? "可核验规模指标待补充" : "可核验企业数量待补充");
+    }
+
+    const focusFilter = county ? mapFilterById(county.industryIds[0]) : mapFilterById(state.map.filter);
+    const baseColor = focusFilter?.color || "#15877a";
+    return {
+      animationDuration: 420,
+      grid: { left: 82, right: 78, top: 12, bottom: 18 },
+      tooltip: {
+        trigger: "axis",
+        axisPointer: { type: "shadow" },
+        backgroundColor: "#10231e",
+        borderWidth: 0,
+        textStyle: { color: "#fff", fontSize: 11 },
+        formatter: (params) => {
+          const entry = entries[params[0].dataIndex];
+          const metric = entry.metric;
+          return `<b>${esc(entry.county.name)}</b><br>${esc(metric.display)} · ${esc(metric.label)}<br>${esc(metric.scope)} · ${esc(metric.status)}<br><span style="color:#9fe3d4">${esc(metric.note)}</span>`;
+        }
+      },
+      xAxis: { type: "value", show: false },
+      yAxis: {
+        type: "category",
+        inverse: true,
+        data: entries.map((entry) => entry.county.shortName),
+        axisLine: { show: false },
+        axisTick: { show: false },
+        axisLabel: { color: "#425850", fontSize: 10, margin: 10 }
+      },
+      series: [{
+        type: "bar",
+        barWidth: 14,
+        showBackground: true,
+        backgroundStyle: { color: "#eef2ee", borderRadius: 3 },
+        label: {
+          show: true,
+          position: "right",
+          color: "#364c44",
+          fontSize: 9,
+          fontWeight: 700,
+          formatter: (params) => entries[params.dataIndex].metric.display
+        },
+        data: entries.map((entry) => {
+          const selected = county && entry.county.id === county.id;
+          const target = entry.metric.status === "规划目标";
+          return {
+            value: entry.metric.value,
+            itemStyle: {
+              color: selected ? "#e8643d" : target ? "#c69218" : county ? mixHex(baseColor, "#ffffff", 0.35) : baseColor,
+              borderRadius: [0, 3, 3, 0]
+            }
+          };
+        })
+      }]
+    };
+  }
+
+  function updateMapChartNotes(county) {
+    const data = mapData();
+    const filter = mapFilterById(state.map.filter);
+    const scopeCount = county ? 1 : countiesForMapFilter(state.map.filter, false).length;
+    const structureTitle = document.getElementById("structureChartTitle");
+    const structureNote = document.getElementById("structureChartNote");
+    const structureBadge = document.getElementById("structureChartBadge");
+    const priorityTitle = document.getElementById("priorityChartTitle");
+    const priorityNote = document.getElementById("priorityChartNote");
+    const priorityBadge = document.getElementById("priorityChartBadge");
+    const comparisonNote = document.getElementById("comparisonChartNote");
+    if (structureTitle) structureTitle.textContent = county ? "产业结构图" : filter ? "筛选范围产业结构" : "全市产业覆盖结构";
+    if (structureNote) structureNote.textContent = county ? "示例权重 · 非官方产值占比，待替换" : `区县次覆盖 · ${filter ? `${filter.name}范围` : "20 个观察单元"}`;
+    if (structureBadge) {
+      structureBadge.textContent = county ? "示例数据" : `${scopeCount} 个单元`;
+      structureBadge.classList.toggle("is-sample", Boolean(county));
+    }
+    if (priorityTitle) priorityTitle.textContent = county ? "3 个机会相对优先级" : filter ? "筛选范围机会优先级" : "全市服务机会优先级";
+    if (priorityNote) priorityNote.textContent = county ? "A=3 / B=2 / C=1 · 编辑研判" : `机会数 · ${filter ? `${filter.name}范围` : "60 项机会"} · 编辑研判`;
+    if (priorityBadge) priorityBadge.textContent = county ? county.shortName : filter ? filter.short || filter.name : "全市";
+    if (comparisonNote) {
+      const modeLabel = state.map.metricMode === "scale" ? "规模指标" : "企业数量";
+      comparisonNote.textContent = county
+        ? `${county.shortName} vs ${filter?.name || county.leadIndustry} · ${modeLabel}`
+        : `${filter ? `${filter.name} · ` : "全市 · "}${modeLabel} · 仅材料口径`;
+    }
+    document.querySelectorAll("[data-map-metric]").forEach((button) => {
+      const active = button.dataset.mapMetric === state.map.metricMode;
+      button.classList.toggle("is-active", active);
+      button.setAttribute("aria-pressed", String(active));
+    });
+    if (data.meta) {
+      document.querySelector(".map-all-btn")?.classList.toggle("is-active", !county && state.map.filter === "all");
+    }
+  }
+
+  function updateMapView() {
+    const data = mapData();
+    if (!data || state.route !== "map" || !document.getElementById("industryMapChart")) return;
+    const county = mapCountyById(state.map.selectedId);
+    renderMapFilterChips();
+    renderMapBreadcrumb(county);
+    updateMapScope(county);
+    const panel = document.getElementById("mapDistrictPanel");
+    if (panel) panel.innerHTML = mapPanelTemplate(county);
+    updateMapChartNotes(county);
+
+    if (state.map.mapChart && !state.map.mapChart.isDisposed()) {
+      state.map.mapChart.setOption(mapChartOption(), true);
+    }
+    if (state.map.charts.structure && !state.map.charts.structure.isDisposed()) {
+      state.map.charts.structure.setOption(structureChartOption(), true);
+    }
+    if (state.map.charts.priority && !state.map.charts.priority.isDisposed()) {
+      state.map.charts.priority.setOption(priorityChartOption(), true);
+    }
+    if (state.map.charts.comparison && !state.map.charts.comparison.isDisposed()) {
+      state.map.charts.comparison.setOption(comparisonChartOption(), true);
+    }
+
+    document.title = county
+      ? `${county.name}｜赣南20区县产业地图｜赣州制造服务机会图谱`
+      : "赣南20区县产业地图｜赣州制造服务机会图谱";
+  }
+
+  function handleMapChartClick(params) {
+    const county = params.data?.countyId
+      ? mapCountyById(params.data.countyId)
+      : mapCountyByName(params.name);
+    if (county) navigateToMapCounty(county.id);
+  }
+
+  function initMapCharts() {
+    const echarts = window.echarts;
+    if (!echarts) throw new Error("ECharts 未加载");
+    state.map.mapChart = echarts.init(document.getElementById("industryMapChart"), null, { renderer: "canvas" });
+    state.map.charts.structure = echarts.init(document.getElementById("mapStructureChart"), null, { renderer: "canvas" });
+    state.map.charts.priority = echarts.init(document.getElementById("mapPriorityChart"), null, { renderer: "canvas" });
+    state.map.charts.comparison = echarts.init(document.getElementById("mapComparisonChart"), null, { renderer: "canvas" });
+    state.map.mapChart.on("click", handleMapChartClick);
+  }
+
+  async function renderMapPage(countyId, options) {
+    const opts = options || {};
+    const requestedId = countyId || null;
+    const idFromHash = requestedId && mapCountyById(requestedId) ? requestedId : null;
+    const alreadyRendered = state.route === "map" && state.map.data && document.getElementById("industryMapChart");
+    if (alreadyRendered) {
+      if (!idFromHash && requestedId) history.replaceState(null, "", "#/map");
+      state.map.selectedId = idFromHash;
+      if (idFromHash) {
+        const county = mapCountyById(idFromHash);
+        if (!mapCountyMatches(county, state.map.filter)) state.map.filter = "all";
+      }
+      updateMapView();
+      return;
+    }
+
+    disposeMapCharts();
+    state.route = "map";
+    state.map.selectedId = requestedId;
+    state.map.filter = "all";
+    state.map.metricMode = "scale";
+    setActiveNav("map");
+    closeMobileNav();
+    app.innerHTML = mapLoadingTemplate();
+    window.scrollTo({ top: 0, behavior: "auto" });
+
+    try {
+      await loadMapAssets();
+      if (state.route !== "map") return;
+      const loadedSelection = requestedId && mapCountyById(requestedId) ? requestedId : null;
+      if (requestedId && !loadedSelection) history.replaceState(null, "", "#/map");
+      state.map.selectedId = loadedSelection;
+      app.innerHTML = mapPageTemplate(mapData());
+      hydrateStaticIcons(app);
+      initMapCharts();
+      if (loadedSelection && !mapCountyMatches(mapCountyById(loadedSelection), state.map.filter)) state.map.filter = "all";
+      updateMapView();
+    } catch (error) {
+      if (state.route !== "map") return;
+      disposeMapCharts();
+      app.innerHTML = mapErrorTemplate(error?.message);
+      hydrateStaticIcons(app);
+      state.map.loadPromise = null;
+    }
+  }
+
+  function navigateToMapCounty(countyId) {
+    const county = mapCountyById(countyId);
+    if (!county) return;
+    if (!mapCountyMatches(county, state.map.filter)) state.map.filter = "all";
+    const targetHash = `#/map/${countyId}`;
+    if (location.hash === targetHash) updateMapView();
+    else location.hash = targetHash;
+  }
+
+  function resetMapOverview() {
+    state.map.filter = "all";
+    state.map.selectedId = null;
+    state.map.metricMode = "scale";
+    if (location.hash !== "#/map") history.replaceState(null, "", "#/map");
+    updateMapView();
+  }
+
+  window.addEventListener("resize", () => {
+    if (state.route !== "map") return;
+    window.clearTimeout(state.map.resizeTimer);
+    state.map.resizeTimer = window.setTimeout(() => {
+      if (state.map.mapChart && !state.map.mapChart.isDisposed()) state.map.mapChart.resize();
+      Object.values(state.map.charts).forEach((chart) => {
+        if (chart && !chart.isDisposed()) chart.resize();
+      });
+    }, 120);
+  });
+
+  /* -----------------------------------------------------------------------
    * EVENTS & ROUTING
    * --------------------------------------------------------------------- */
 
@@ -1245,6 +2232,39 @@
     if (homeSection) {
       event.preventDefault();
       navigateHomeSection(homeSection.dataset.homeSection);
+      return;
+    }
+
+    const mapFilter = event.target.closest("[data-map-filter]");
+    if (mapFilter) {
+      state.map.filter = mapFilter.dataset.mapFilter;
+      state.map.selectedId = null;
+      if (location.hash !== "#/map") history.replaceState(null, "", "#/map");
+      updateMapView();
+      return;
+    }
+
+    const mapCountyButton = event.target.closest("[data-map-county]");
+    if (mapCountyButton) {
+      navigateToMapCounty(mapCountyButton.dataset.mapCounty);
+      return;
+    }
+
+    if (event.target.closest("[data-map-reset]")) {
+      resetMapOverview();
+      return;
+    }
+
+    const mapMetric = event.target.closest("[data-map-metric]");
+    if (mapMetric) {
+      state.map.metricMode = mapMetric.dataset.mapMetric;
+      updateMapView();
+      return;
+    }
+
+    if (event.target.closest("[data-map-retry]")) {
+      state.map.loadPromise = null;
+      renderMapPage(state.map.selectedId);
       return;
     }
 
@@ -1483,7 +2503,12 @@
   window.addEventListener("hashchange", () => {
     closeMobileNav();
     const hash = location.hash;
-    if (hash.startsWith("#/county/")) {
+    if (hash === "#/map" || hash.startsWith("#/map/")) {
+      const mapId = hash.startsWith("#/map/")
+        ? decodeURIComponent(hash.replace("#/map/", "").split("?")[0])
+        : null;
+      renderMapPage(mapId);
+    } else if (hash.startsWith("#/county/")) {
       const id = decodeURIComponent(hash.replace("#/county/", "").split("?")[0]);
       renderCounty(id);
     } else if (hash.startsWith("#/")) {
@@ -1495,7 +2520,12 @@
   function boot() {
     hydrateStaticIcons(document);
     const initialHash = location.hash;
-    if (initialHash.startsWith("#/county/")) {
+    if (initialHash === "#/map" || initialHash.startsWith("#/map/")) {
+      const mapId = initialHash.startsWith("#/map/")
+        ? decodeURIComponent(initialHash.replace("#/map/", "").split("?")[0])
+        : null;
+      renderMapPage(mapId);
+    } else if (initialHash.startsWith("#/county/")) {
       renderCounty(decodeURIComponent(initialHash.replace("#/county/", "").split("?")[0]));
     } else {
       renderHome();

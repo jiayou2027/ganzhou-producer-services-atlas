@@ -94,11 +94,92 @@ for (const asset of ["styles.css", "data.js", "app.js"]) {
 assert.ok(!/<script[^>]+src=["']https?:/i.test(indexHtml), "The site must not depend on remote scripts");
 assert.ok(!/<link[^>]+href=["']https?:[^"']+\.css/i.test(indexHtml), "The site must not depend on remote stylesheets");
 
+const mapDataPath = path.join(siteDir, "data", "ganzhou-map-data.json");
+const mapGeoPath = path.join(siteDir, "data", "ganzhou-map.geojson");
+const echartsPath = path.join(siteDir, "vendor", "echarts.min.js");
+for (const file of [mapDataPath, mapGeoPath, echartsPath]) {
+  assert.ok(fs.existsSync(file), `Missing industry-map asset: ${path.relative(siteDir, file)}`);
+}
+
+const mapData = JSON.parse(fs.readFileSync(mapDataPath, "utf8"));
+const mapGeo = JSON.parse(fs.readFileSync(mapGeoPath, "utf8"));
+const echartsSource = fs.readFileSync(echartsPath, "utf8");
+assert.ok(echartsSource.length > 500_000, "ECharts bundle looks incomplete");
+assert.ok(echartsSource.includes("Apache Software Foundation"), "ECharts license header is missing");
+assert.equal(mapGeo.type, "FeatureCollection", "GeoJSON must be a FeatureCollection");
+assert.equal(mapGeo.features.length, 18, "Standard Ganzhou GeoJSON must contain 18 administrative units");
+assert.equal(mapData.counties.length, 20, "Industry map must contain 20 observation units");
+assert.equal(mapData.counties.filter((county) => county.geometryMode === "boundary").length, 18, "Industry map must use 18 boundaries");
+assert.equal(mapData.counties.filter((county) => county.geometryMode === "point").length, 2, "Industry map must use 2 point overlays");
+
+const expectedMapNames = new Set([
+  "章贡区", "南康区", "赣县区", "信丰县", "大余县", "上犹县", "崇义县", "安远县",
+  "龙南市", "全南县", "定南县", "宁都县", "于都县", "兴国县", "会昌县", "寻乌县",
+  "石城县", "瑞金市", "蓉江新区", "赣州经开区"
+]);
+const mapCountyNames = new Set(mapData.counties.map((county) => county.name));
+assert.equal(mapCountyNames.size, 20, "Industry map county names must be unique");
+for (const name of expectedMapNames) assert.ok(mapCountyNames.has(name), `Industry map is missing ${name}`);
+
+const allowedMapFilters = new Set(mapData.industryFilters.map((filter) => filter.id));
+const allowedTracks = new Set(mapData.serviceTracks.map((track) => track.id));
+const mapCountyIds = new Set();
+for (const county of mapData.counties) {
+  assert.ok(!mapCountyIds.has(county.id), `Duplicate industry-map county id: ${county.id}`);
+  mapCountyIds.add(county.id);
+  for (const field of [
+    "name", "leadIndustry", "industryStatus", "fifteenthFive", "summary", "role",
+    "representativeEntitiesNote", "chainLinks", "serviceOpportunities", "metrics", "structureSample"
+  ]) {
+    assert.ok(county[field] !== undefined && county[field] !== "", `${county.id} is missing map field ${field}`);
+  }
+  assert.ok(county.industryIds.length > 0, `${county.id} must map to at least one industry filter`);
+  for (const filterId of county.industryIds) assert.ok(allowedMapFilters.has(filterId), `${county.id} has unknown filter ${filterId}`);
+  assert.equal(county.serviceOpportunities.length, 3, `${county.id} must expose 3 service opportunities on the map`);
+  for (const opportunity of county.serviceOpportunities) {
+    assert.ok(allowedTracks.has(opportunity.track), `${opportunity.id} has an invalid map service track`);
+    assert.ok(["A", "B", "C"].includes(opportunity.priority), `${opportunity.id} has an invalid map priority`);
+    for (const field of ["name", "headline", "payer", "offer", "validation"]) {
+      assert.ok(opportunity[field], `${opportunity.id} is missing map opportunity field ${field}`);
+    }
+  }
+  assert.equal(county.geometryMode, county.name === "蓉江新区" || county.name === "赣州经开区" ? "point" : "boundary");
+  assert.ok(Array.isArray(county.coordinates) && county.coordinates.length === 2, `${county.id} needs coordinates`);
+  if (county.geometryMode === "point") {
+    assert.equal(county.mapFeatureName, null, `${county.id} must not claim a standard GeoJSON boundary`);
+    assert.ok(county.coordinateNote.includes("示意"), `${county.id} point overlay must be marked as indicative`);
+  } else {
+    assert.ok(county.adcode && county.mapFeatureName, `${county.id} is missing boundary metadata`);
+  }
+  assert.equal(county.structureSample.status, "示例数据", `${county.id} industry structure must be marked as sample data`);
+  assert.equal(county.structureSample.items.reduce((sum, item) => sum + item.value, 0), 100, `${county.id} sample structure must sum to 100`);
+  for (const metricKey of ["scale", "enterprise"]) {
+    const metric = county.metrics[metricKey];
+    assert.ok(metric && metric.label && metric.display && metric.status, `${county.id} has an incomplete ${metricKey} metric`);
+    if (metric.value === null) assert.equal(metric.status, "待补充", `${county.id} missing ${metricKey} must be marked 待补充`);
+  }
+}
+
+const geoFeatureNames = new Set(mapGeo.features.map((feature) => feature.properties.name));
+const boundaryFeatureNames = new Set(mapData.counties.filter((county) => county.geometryMode === "boundary").map((county) => county.mapFeatureName));
+assert.deepEqual([...boundaryFeatureNames].sort(), [...geoFeatureNames].sort(), "Map boundary data and GeoJSON feature names must match exactly");
+for (const functionalZone of ["蓉江新区", "赣州经开区"]) {
+  assert.ok(!geoFeatureNames.has(functionalZone), `${functionalZone} must not be fabricated as a GeoJSON boundary`);
+}
+
 const summary = {
   observationUnits: data.counties.length,
   groups: Object.fromEntries(Object.entries(data.groups).map(([id, group]) => [id, group.counties.length])),
   opportunities: opportunityIds.size,
   matrixNodes: matrixIds.size,
+  industryMap: {
+    observationUnits: mapData.counties.length,
+    geojsonBoundaries: mapGeo.features.length,
+    pointOverlays: mapData.counties.filter((county) => county.geometryMode === "point").length,
+    industryFilters: mapData.industryFilters.length,
+    serviceOpportunities: mapData.counties.reduce((sum, county) => sum + county.serviceOpportunities.length, 0),
+    echartsBytes: Buffer.byteLength(echartsSource)
+  },
   status: "ok"
 };
 
