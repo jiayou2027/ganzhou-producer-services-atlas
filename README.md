@@ -4,6 +4,9 @@
 
 一个零依赖、可离线运行、可直接发布到 GitHub Pages 的投资研判型静态网站。项目由 Codex 完成开发、内容结构化、交互实现与真实浏览器校验。
 
+**在线站点：** <https://jiayou2027.github.io/ganzhou-producer-services-atlas/>  
+**GitHub 仓库：** <https://github.com/jiayou2027/ganzhou-producer-services-atlas>
+
 ## 页面预览
 
 ![赣州制造服务机会图谱桌面端首页](docs/preview/home-desktop.png)
@@ -79,25 +82,15 @@ npm run validate
 
 `work/` 仅用于本地截图、测试与临时文件，已通过 `.gitignore` 排除。
 
-## 发布到 GitHub Pages
+## 在线站点与自动部署
 
-仓库已初始化为 `main` 分支，并准备好了 Pages 工作流。首次发布时，在项目目录执行：
+站点已发布到 GitHub Pages：
 
-```bash
-git add -A
-git commit -m "feat: build Ganzhou producer services atlas"
-git remote add origin https://github.com/<你的用户名>/<仓库名>.git
-git push -u origin main
-```
+- **线上地址：** <https://jiayou2027.github.io/ganzhou-producer-services-atlas/>
+- **代码仓库：** <https://github.com/jiayou2027/ganzhou-producer-services-atlas>
+- **Pages 模式：** GitHub Actions，工作流文件为 `.github/workflows/pages.yml`
 
-然后进入 GitHub 仓库：
-
-1. 打开 **Settings → Pages**；
-2. 将 **Build and deployment → Source** 设为 **GitHub Actions**；
-3. 打开 **Actions → Deploy GitHub Pages**，等待 `build` 与 `deploy` 两个任务完成；
-4. 站点地址通常为 `https://<你的用户名>.github.io/<仓库名>/`。
-
-工作流会在每次推送到 `main` 时自动执行：
+后续每次推送到 `main`，工作流会自动执行：
 
 1. 安装 Node.js；
 2. 运行 `npm run validate`；
