@@ -122,7 +122,14 @@ assert.equal(mapCountyNames.size, 20, "Industry map county names must be unique"
 for (const name of expectedMapNames) assert.ok(mapCountyNames.has(name), `Industry map is missing ${name}`);
 
 const allowedMapFilters = new Set(mapData.industryFilters.map((filter) => filter.id));
+const allowedMapClusters = new Set(mapData.clusterGroups.map((group) => group.id));
 const allowedTracks = new Set(mapData.serviceTracks.map((track) => track.id));
+assert.equal(mapData.clusterGroups.length, 4, "Industry map must expose four existing industry clusters");
+assert.deepEqual(
+  mapData.clusterGroups.map((group) => group.name),
+  ["传统产业集群", "电子信息与装备制造", "稀金新材料与生物医药", "特色产业与共性需求"],
+  "Industry map cluster names or order do not match the existing four-cluster taxonomy"
+);
 const mapCountyIds = new Set();
 for (const county of mapData.counties) {
   assert.ok(!mapCountyIds.has(county.id), `Duplicate industry-map county id: ${county.id}`);
@@ -133,6 +140,7 @@ for (const county of mapData.counties) {
   ]) {
     assert.ok(county[field] !== undefined && county[field] !== "", `${county.id} is missing map field ${field}`);
   }
+  assert.ok(allowedMapClusters.has(county.group), `${county.id} references an unknown industry cluster ${county.group}`);
   assert.ok(county.industryIds.length > 0, `${county.id} must map to at least one industry filter`);
   for (const filterId of county.industryIds) assert.ok(allowedMapFilters.has(filterId), `${county.id} has unknown filter ${filterId}`);
   assert.equal(county.serviceOpportunities.length, 3, `${county.id} must expose 3 service opportunities on the map`);
@@ -177,6 +185,7 @@ const summary = {
     geojsonBoundaries: mapGeo.features.length,
     pointOverlays: mapData.counties.filter((county) => county.geometryMode === "point").length,
     industryFilters: mapData.industryFilters.length,
+    industryClusters: Object.fromEntries(mapData.clusterGroups.map((group) => [group.id, mapData.counties.filter((county) => county.group === group.id).length])),
     serviceOpportunities: mapData.counties.reduce((sum, county) => sum + county.serviceOpportunities.length, 0),
     echartsBytes: Buffer.byteLength(echartsSource)
   },

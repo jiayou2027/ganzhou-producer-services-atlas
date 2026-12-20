@@ -1345,7 +1345,7 @@
         <div class="map-loading-inner">
           <span class="map-loading-mark">${icon("map")}</span>
           <span class="eyebrow">GANZHOU INDUSTRY ATLAS</span>
-          <h1>正在加载赣南 20 区县产业地图</h1>
+          <h1>正在加载赣南地图</h1>
           <p>读取标准 GeoJSON、产业数据与 ECharts 图表组件…</p>
           <div class="map-loading-bar"><i></i></div>
         </div>
@@ -1374,8 +1374,8 @@
             <div class="map-head-copy">
               <span class="eyebrow">${esc(data.cityOverview.kicker)}</span>
               <nav class="map-breadcrumb" id="mapBreadcrumb" aria-label="产业地图面包屑"></nav>
-              <h1>赣南20区县产业地图</h1>
-              <p>点击一个区县，立刻看清它的产业底盘、链条环节与可切入的生产性服务机会。</p>
+              <h1>赣南地图</h1>
+              <p>20 个区县与功能区按四类产业集群着色。点击任一观察单元，立刻看清它的产业底盘、链条环节与可切入的生产性服务机会。</p>
             </div>
             <div class="map-head-status" aria-label="地图规格">
               <div><strong>18</strong><span>标准行政边界</span></div>
@@ -1390,8 +1390,8 @@
           <section class="map-filter-panel" aria-label="产业筛选与图例">
             <div class="map-filter-heading">
               <div>
-                <span class="map-filter-title">按产业类型筛选</span>
-                <small>同一区县可对应多个产业；功能区以点位标记参与筛选</small>
+                <span class="map-filter-title">按产业集群筛选</span>
+                <small>沿用现有图谱四色分组；功能区以点位标记参与筛选</small>
               </div>
               <button class="map-all-btn" type="button" data-map-reset>${icon("target")}全市总览</button>
             </div>
@@ -1416,7 +1416,7 @@
               </div>
               <div class="map-board-foot">
                 <div class="map-legend-cities">
-                  ${data.industryFilters.map((filter) => `<span><i style="background:${filter.color}"></i>${esc(filter.name)}</span>`).join("")}
+                  ${data.clusterGroups.map((group) => `<span><i style="background:${group.color}"></i>${esc(group.name)}</span>`).join("")}
                 </div>
                 <p><strong>点标记：</strong>蓉江新区、赣州经开区不在标准 18 区县 GeoJSON 中，以示意点位叠加，不编造边界。</p>
               </div>
@@ -1473,6 +1473,10 @@
   }
 
   function mapFilterById(id) {
+    return mapData()?.clusterGroups.find((group) => group.id === id) || null;
+  }
+
+  function mapIndustryById(id) {
     return mapData()?.industryFilters.find((filter) => filter.id === id) || null;
   }
 
@@ -1481,7 +1485,7 @@
   }
 
   function mapCountyMatches(county, filterId) {
-    return filterId === "all" || county.industryIds.includes(filterId);
+    return filterId === "all" || county.group === filterId;
   }
 
   function countiesForMapFilter(filterId, includeSelected) {
@@ -1508,9 +1512,8 @@
     return `#${mix(a.r, b.r)}${mix(a.g, b.g)}${mix(a.b, b.b)}`;
   }
 
-  function primaryMapColor(county, filterId) {
-    const filter = mapFilterById(filterId === "all" ? county.industryIds[0] : filterId);
-    return filter?.color || "#15877a";
+  function primaryMapColor(county) {
+    return mapFilterById(county.group)?.color || "#15877a";
   }
 
   function renderMapFilterChips() {
@@ -1522,9 +1525,9 @@
       <button class="map-filter-chip ${active === "all" ? "is-active" : ""}" type="button" data-map-filter="all" aria-pressed="${active === "all"}">
         <i style="background:#10231e"></i><span>全部产业</span><b>${data.counties.length}</b>
       </button>
-      ${data.industryFilters.map((filter) => {
-        const count = data.counties.filter((county) => county.industryIds.includes(filter.id)).length;
-        return `<button class="map-filter-chip ${active === filter.id ? "is-active" : ""}" type="button" data-map-filter="${filter.id}" aria-pressed="${active === filter.id}" style="--filter-color:${filter.color};--filter-soft:${mixHex(filter.color, "#ffffff", 0.86)}" title="${esc(filter.desc)}"><i style="background:${filter.color}"></i><span>${esc(filter.name)}</span><b>${count}</b></button>`;
+      ${data.clusterGroups.map((group) => {
+        const count = data.counties.filter((county) => county.group === group.id).length;
+        return `<button class="map-filter-chip ${active === group.id ? "is-active" : ""}" type="button" data-map-filter="${group.id}" aria-pressed="${active === group.id}" style="--filter-color:${group.color};--filter-soft:${group.soft}" title="${esc(group.thesis)}"><i style="background:${group.color}"></i><span>${esc(group.name)}</span><b>${count}</b></button>`;
       }).join("")}`;
   }
 
@@ -1542,12 +1545,12 @@
     const county = params.data?.countyId ? mapCountyById(params.data.countyId) : mapCountyByName(params.name);
     if (!county) return "";
     const scale = county.metrics.scale;
-    const primaryFilter = mapFilterById(county.industryIds[0]);
+    const cluster = mapFilterById(county.group);
     const isPoint = county.geometryMode === "point";
     return `
       <div class="map-tip">
         <div class="map-tip-top"><strong>${esc(county.name)}</strong><span>${isPoint ? "功能区点位" : "标准行政边界"}</span></div>
-        <div class="map-tip-industry"><i style="background:${primaryFilter?.color || "#15877a"}"></i>${esc(county.leadIndustry)}</div>
+        <div class="map-tip-industry"><i style="background:${cluster?.color || "#15877a"}"></i>${esc(county.groupName)} · ${esc(county.leadIndustry)}</div>
         <div class="map-tip-metric"><b>${esc(scale.display)}</b><span>${esc(scale.label)} · ${esc(scale.status)}</span></div>
         <div class="map-tip-sub">${esc(county.role)} · ${county.serviceOpportunities.length} 个服务机会</div>
         <div class="map-tip-hint">点击钻取区县产业与服务机会 →</div>
@@ -1598,7 +1601,8 @@
         </div>`;
     }
 
-    const primary = mapFilterById(county.industryIds[0]);
+    const primary = mapFilterById(county.group);
+    const leadIndustryTag = mapIndustryById(county.industryIds[0]);
     const scale = county.metrics.scale;
     const enterprise = county.metrics.enterprise;
     const isPoint = county.geometryMode === "point";
@@ -1617,7 +1621,7 @@
       </div>
       <div class="panel-body">
         <section class="panel-section">
-          <div class="panel-section-title"><h3>主导产业与产业现状</h3><span class="panel-status-tag">${esc(primary?.name || county.leadIndustry)}</span></div>
+          <div class="panel-section-title"><h3>主导产业与产业现状</h3><span class="panel-status-tag" style="color:${primary?.ink || primary?.color || "var(--teal)"}">${esc(primary?.name || county.groupName)} · ${esc(leadIndustryTag?.name || county.leadIndustry)}</span></div>
           <p>${esc(county.industryStatus)}</p>
           <div class="panel-gap"><strong>结构矛盾 / 服务入口</strong><span>${esc(county.structuralGap)}</span></div>
         </section>
@@ -1660,7 +1664,7 @@
     if (title) {
       if (county) title.textContent = `当前钻取：${county.name} · ${county.leadIndustry}`;
       else if (activeFilter) {
-        const count = data.counties.filter((item) => item.industryIds.includes(activeFilter.id)).length;
+        const count = data.counties.filter((item) => item.group === activeFilter.id).length;
         title.textContent = `${activeFilter.name} · 匹配 ${count} 个观察单元`;
       } else title.textContent = "赣州市 · 全市总览";
     }
@@ -1679,7 +1683,7 @@
     const regions = data.counties.filter((county) => county.geometryMode === "boundary").map((county) => {
       const match = mapCountyMatches(county, filterId);
       const selected = county.id === selectedId;
-      const color = primaryMapColor(county, filterId);
+      const color = primaryMapColor(county);
       const areaColor = selected
         ? mixHex(color, "#ffffff", 0.08)
         : match
@@ -1708,7 +1712,7 @@
     const pointData = data.counties.filter((county) => county.geometryMode === "point").map((county) => {
       const match = mapCountyMatches(county, filterId);
       const selected = county.id === selectedId;
-      const color = primaryMapColor(county, filterId);
+      const color = primaryMapColor(county);
       return {
         name: county.name,
         countyId: county.id,
@@ -1875,7 +1879,7 @@
         data: counts.map((item) => ({
           value: item.value,
           itemStyle: {
-            color: filterId === "all" || filterId === item.filter.id ? item.filter.color : mixHex(item.filter.color, "#ffffff", 0.58),
+            color: item.filter.color,
             borderRadius: [0, 3, 3, 0]
           }
         }))
@@ -2003,7 +2007,7 @@
     const county = mapCountyById(state.map.selectedId);
     const field = state.map.metricMode === "scale" ? "scale" : "enterprise";
     const scope = county
-      ? data.counties.filter((item) => item.industryIds.includes(county.industryIds[0]))
+      ? data.counties.filter((item) => item.group === county.group)
       : countiesForMapFilter(state.map.filter, false);
     const entries = scope.map((item) => ({ county: item, metric: item.metrics[field] }))
       .filter((entry) => entry.metric.value !== null && (county || entry.metric.status !== "规划目标"))
@@ -2013,7 +2017,7 @@
       return emptyChartOption(field === "scale" ? "可核验规模指标待补充" : "可核验企业数量待补充");
     }
 
-    const focusFilter = county ? mapFilterById(county.industryIds[0]) : mapFilterById(state.map.filter);
+    const focusFilter = county ? mapFilterById(county.group) : mapFilterById(state.map.filter);
     const baseColor = focusFilter?.color || "#15877a";
     return {
       animationDuration: 420,
@@ -2128,8 +2132,8 @@
     }
 
     document.title = county
-      ? `${county.name}｜赣南20区县产业地图｜赣州制造服务机会图谱`
-      : "赣南20区县产业地图｜赣州制造服务机会图谱";
+      ? `${county.name}｜赣南地图｜赣州制造服务机会图谱`
+      : "赣南地图｜赣州制造服务机会图谱";
   }
 
   function handleMapChartClick(params) {

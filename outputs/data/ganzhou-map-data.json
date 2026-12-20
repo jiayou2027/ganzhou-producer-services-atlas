@@ -1,7 +1,8 @@
 {
   "meta": {
     "schemaVersion": "1.0.0",
-    "title": "赣南20区县产业地图",
+    "title": "赣南地图",
+    "subtitle": "赣南20区县产业地图 · 四类产业集群着色",
     "cityName": "赣州市",
     "cityAdcode": "360700",
     "mapKey": "ganzhou",
@@ -83,11 +84,81 @@
       "desc": "脐橙、白莲、南酸枣、米粉等特色食品"
     }
   ],
+  "clusterGroups": [
+    {
+      "id": "traditional",
+      "name": "传统产业集群",
+      "short": "传统集群",
+      "code": "A",
+      "color": "#E8643D",
+      "soft": "#FFF0EA",
+      "ink": "#A43B1F",
+      "thesis": "量大面广，用平台化、订阅制服务摊薄单个中小企业的付费门槛。",
+      "counties": [
+        "nankang",
+        "yudu",
+        "ruijin"
+      ]
+    },
+    {
+      "id": "advanced",
+      "name": "电子信息与装备制造",
+      "short": "电子装备",
+      "code": "B",
+      "color": "#2F62D8",
+      "soft": "#ECF2FF",
+      "ink": "#2149A8",
+      "thesis": "链条长、环节多，围绕链主与关键工序提供高信任度配套。",
+      "counties": [
+        "longnan",
+        "xinfeng",
+        "xunwu",
+        "jingkai",
+        "rongjiang"
+      ]
+    },
+    {
+      "id": "materials",
+      "name": "稀金新材料与生物医药",
+      "short": "稀金生医",
+      "code": "C",
+      "color": "#15877A",
+      "soft": "#E7F6F2",
+      "ink": "#0B655B",
+      "thesis": "壁垒最高、验证周期最长，用检测、中试、合规建立长期黏性。",
+      "counties": [
+        "ganxian",
+        "zhanggong"
+      ]
+    },
+    {
+      "id": "specialty",
+      "name": "特色产业与共性需求",
+      "short": "特色产业",
+      "code": "D",
+      "color": "#B78119",
+      "soft": "#FCF5E4",
+      "ink": "#825A0E",
+      "thesis": "产业各异但服务同构，先在头部打磨标准品，再向同类县复制。",
+      "counties": [
+        "dayu",
+        "shangyou",
+        "chongyi",
+        "anyuan",
+        "quannan",
+        "dingnan",
+        "xingguo",
+        "ningdu",
+        "huichang",
+        "shicheng"
+      ]
+    }
+  ],
   "cityOverview": {
     "title": "赣州市 · 全市总览",
     "kicker": "GANZHOU · INDUSTRY ATLAS",
     "headline": "先看底盘与缺口，再看一县能做什么。",
-    "summary": "赣州 20 个观察单元分布在现代家居、纺织服装、电子信息、稀土新材料、生物医药、装备制造、新能源、新材料与绿色食品等产业方向。地图用于识别结构性服务入口：点击任一区县，立即查看其产业底盘、链条环节、十五五方向与 3 个可验证服务机会。",
+    "summary": "赣州 18 个行政区县与 2 个功能区按传统产业集群、电子信息与装备制造、稀金新材料与生物医药、特色产业与共性需求四类着色。地图用于识别结构性服务入口：点击任一观察单元，立即查看其产业底盘、链条环节、十五五方向与 3 个可验证服务机会。",
     "readingGuide": "先选产业，再点地图；没有真实数字的指标明确显示“待补充”，产业结构为“示例数据”，不以视觉规模冒充官方统计。",
     "metrics": [
       {
@@ -167,58 +238,72 @@
     ],
     "filters": [
       {
-        "id": "home",
-        "name": "现代家居",
-        "color": "#D5683F",
-        "desc": "家居整装、环保材料、五金与展贸"
+        "id": "traditional",
+        "name": "传统产业集群",
+        "short": "传统集群",
+        "code": "A",
+        "color": "#E8643D",
+        "soft": "#FFF0EA",
+        "ink": "#A43B1F",
+        "thesis": "量大面广，用平台化、订阅制服务摊薄单个中小企业的付费门槛。",
+        "counties": [
+          "nankang",
+          "yudu",
+          "ruijin"
+        ]
       },
       {
-        "id": "textile",
-        "name": "纺织服装",
-        "color": "#C64F75",
-        "desc": "服装、鞋服、家纺与品牌供应链"
-      },
-      {
-        "id": "electronics",
-        "name": "电子信息",
+        "id": "advanced",
+        "name": "电子信息与装备制造",
+        "short": "电子装备",
+        "code": "B",
         "color": "#2F62D8",
-        "desc": "PCB、电子元器件、智能终端与光电显示"
+        "soft": "#ECF2FF",
+        "ink": "#2149A8",
+        "thesis": "链条长、环节多，围绕链主与关键工序提供高信任度配套。",
+        "counties": [
+          "longnan",
+          "xinfeng",
+          "xunwu",
+          "jingkai",
+          "rongjiang"
+        ]
       },
       {
-        "id": "rareEarth",
-        "name": "稀土新材料",
+        "id": "materials",
+        "name": "稀金新材料与生物医药",
+        "short": "稀金生医",
+        "code": "C",
         "color": "#15877A",
-        "desc": "稀土、钨及有色稀金材料"
+        "soft": "#E7F6F2",
+        "ink": "#0B655B",
+        "thesis": "壁垒最高、验证周期最长，用检测、中试、合规建立长期黏性。",
+        "counties": [
+          "ganxian",
+          "zhanggong"
+        ]
       },
       {
-        "id": "biomed",
-        "name": "生物医药",
-        "color": "#7A5BA7",
-        "desc": "创新药、医疗器械、精准医学与大健康"
-      },
-      {
-        "id": "equipment",
-        "name": "装备制造",
-        "color": "#3F6D78",
-        "desc": "电机、输配电、空压机、电子专用设备与精工智造"
-      },
-      {
-        "id": "newEnergy",
-        "name": "新能源",
-        "color": "#C69218",
-        "desc": "新能源汽车配套、电池材料与新能源应用"
-      },
-      {
-        "id": "newMaterials",
-        "name": "新材料",
-        "color": "#6675B8",
-        "desc": "氟盐、玻纤复材、超纤与先进基础材料"
-      },
-      {
-        "id": "greenFood",
-        "name": "绿色食品",
-        "color": "#6F8F31",
-        "desc": "脐橙、白莲、南酸枣、米粉等特色食品"
+        "id": "specialty",
+        "name": "特色产业与共性需求",
+        "short": "特色产业",
+        "code": "D",
+        "color": "#B78119",
+        "soft": "#FCF5E4",
+        "ink": "#825A0E",
+        "thesis": "产业各异但服务同构，先在头部打磨标准品，再向同类县复制。",
+        "counties": [
+          "dayu",
+          "shangyou",
+          "chongyi",
+          "anyuan",
+          "quannan",
+          "dingnan",
+          "xingguo",
+          "ningdu",
+          "huichang",
+          "shicheng"
+        ]
       }
     ]
   },

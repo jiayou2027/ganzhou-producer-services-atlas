@@ -9,7 +9,7 @@ This repository publishes a static, offline-capable industrial research atlas fo
 - Keep the site dependency-free: plain HTML, CSS, and JavaScript. Do not add a framework or build step unless the task explicitly requires it.
 - Treat `outputs/index.html`, `outputs/styles.css`, `outputs/data.js`, and `outputs/app.js` as the production site.
 - Preserve hash routing (`#/county/<id>`) so the site works on GitHub Pages and from the local filesystem.
-- The investor industry map lives at `#/map` and `#/map/<county-id>`; preserve its ECharts + GeoJSON linkage and breadcrumb reset.
+- The investor map “赣南地图” lives at `#/map` and `#/map/<county-id>`; preserve its four-cluster coloring, ECharts + GeoJSON linkage, and breadcrumb reset.
 - Standard GeoJSON contains 18 administrative units. Never invent polygon boundaries for 蓉江新区 or 赣州经开区; keep them as clickable point overlays.
 - Keep `outputs/data/ganzhou-map-data.json` and `outputs/data/ganzhou-map.geojson` as the canonical map inputs. After editing either, run `npm run sync:map` so `file://` fallbacks stay identical.
 - Do not blur evidence labels:
