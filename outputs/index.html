@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#10231e">
+  <meta name="description" content="以市级战略为锚点、以20个区县产业底盘为证据，查询制造业与生产性服务业机会的交互式图谱。">
+  <title>赣州制造服务机会图谱</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%2310231e'/%3E%3Cpath d='M13 45V29l11-7v11l11-7v11l11-7v15' fill='none' stroke='%239fe3d4' stroke-width='4' stroke-linejoin='round'/%3E%3Ccircle cx='49' cy='18' r='5' fill='%23f16a43'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./styles.css">
+  <script src="./data.js" defer></script>
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">跳到主要内容</a>
+
+  <header class="site-header" id="siteHeader">
+    <div class="header-inner">
+      <a class="brand" href="#/" aria-label="赣州制造服务机会图谱首页">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 40 40" role="img">
+            <path d="M6 29V17l8-5v8l8-5v8l8-5v11" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/>
+            <circle cx="31.5" cy="10.5" r="3.5" fill="#f16a43" stroke="none"/>
+          </svg>
+        </span>
+        <span class="brand-copy">
+          <strong>赣州制造服务图谱</strong>
+          <small>PRODUCER SERVICES ATLAS</small>
+        </span>
+      </a>
+
+      <nav class="main-nav" aria-label="主导航">
+        <a href="#/" data-nav="overview">全市图谱</a>
+        <a href="#county-explorer" data-nav="counties">区县查询</a>
+        <a href="#opportunity-matrix" data-nav="matrix">机会矩阵</a>
+        <a href="#methodology" data-nav="method">方法与口径</a>
+      </nav>
+
+      <div class="header-actions">
+        <button class="search-trigger" type="button" data-open-search aria-label="搜索区县、产业或服务机会">
+          <span class="icon" data-icon="search" aria-hidden="true"></span>
+          <span class="search-trigger-copy">搜索区县 / 产业 / 机会</span>
+          <kbd>/</kbd>
+        </button>
+        <button class="mobile-menu-btn" type="button" id="mobileMenuBtn" aria-label="打开导航" aria-expanded="false">
+          <span class="icon" data-icon="menu" aria-hidden="true"></span>
+        </button>
+      </div>
+    </div>
+    <div class="mobile-nav" id="mobileNav" hidden>
+      <a href="#/">全市图谱</a>
+      <a href="#county-explorer">区县查询</a>
+      <a href="#opportunity-matrix">机会矩阵</a>
+      <a href="#methodology">方法与口径</a>
+      <button type="button" data-open-search>搜索图谱</button>
+    </div>
+  </header>
+
+  <main id="main-content" tabindex="-1">
+    <div id="app" aria-live="polite"></div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <div class="footer-brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 40 40">
+            <path d="M6 29V17l8-5v8l8-5v8l8-5v11" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/>
+            <circle cx="31.5" cy="10.5" r="3.5" fill="#f16a43" stroke="none"/>
+          </svg>
+        </span>
+        <div>
+          <strong>赣州制造服务机会图谱</strong>
+          <p>用产业底盘找切口，用付费场景检验机会。</p>
+        </div>
+      </div>
+      <div class="footer-meta">
+        <span>研究演示版 · 2026.12</span>
+        <span>量化口径来自委托材料 · 机会判断为编辑研判</span>
+      </div>
+    </div>
+  </footer>
+
+  <!-- 搜索面板 -->
+  <dialog class="search-dialog" id="searchDialog" aria-labelledby="searchTitle">
+    <div class="search-panel">
+      <div class="search-head">
+        <span class="icon" data-icon="search" aria-hidden="true"></span>
+        <label class="sr-only" for="globalSearch" id="searchTitle">搜索区县、产业或服务机会</label>
+        <input id="globalSearch" type="search" placeholder="输入区县、产业或服务，例如：PCB、品牌、共享设计…" autocomplete="off" spellcheck="false">
+        <button class="icon-btn" type="button" data-close-dialog="searchDialog" aria-label="关闭搜索">
+          <span class="icon" data-icon="x" aria-hidden="true"></span>
+        </button>
+      </div>
+      <div class="search-hints" id="searchHints">
+        <span>试试</span>
+        <button type="button" data-search-term="PCB">PCB</button>
+        <button type="button" data-search-term="共享">共享</button>
+        <button type="button" data-search-term="检测">检测</button>
+        <button type="button" data-search-term="品牌">品牌</button>
+        <button type="button" data-search-term="中试">中试</button>
+      </div>
+      <div class="search-results" id="searchResults"></div>
+      <div class="search-foot">
+        <span><kbd>↑</kbd><kbd>↓</kbd> 选择</span>
+        <span><kbd>Enter</kbd> 打开</span>
+        <span><kbd>Esc</kbd> 关闭</span>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- 对比面板 -->
+  <dialog class="compare-dialog" id="compareDialog" aria-labelledby="compareTitle">
+    <div class="compare-panel">
+      <div class="dialog-head">
+        <div>
+          <span class="eyebrow">COUNTY BENCHMARK</span>
+          <h2 id="compareTitle">区县机会横向对比</h2>
+        </div>
+        <button class="icon-btn" type="button" data-close-dialog="compareDialog" aria-label="关闭对比">
+          <span class="icon" data-icon="x" aria-hidden="true"></span>
+        </button>
+      </div>
+      <div class="compare-body" id="compareBody"></div>
+    </div>
+  </dialog>
+
+  <!-- 区县/机会详情侧边抽屉（移动端阅读辅助） -->
+  <div class="compare-dock" id="compareDock" hidden aria-live="polite">
+    <div class="compare-dock-inner">
+      <div class="compare-dock-label">
+        <span class="compare-count" id="compareCount">0</span>
+        <span>已选区县 <small>最多 3 个</small></span>
+      </div>
+      <div class="compare-chips" id="compareChips"></div>
+      <div class="compare-dock-actions">
+        <button class="text-btn" type="button" id="clearCompareBtn">清空</button>
+        <button class="btn btn-primary btn-sm" type="button" id="openCompareBtn" disabled>
+          开始对比
+          <span class="icon" data-icon="arrow-right" aria-hidden="true"></span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

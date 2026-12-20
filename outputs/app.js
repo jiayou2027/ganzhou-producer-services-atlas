@@ -1,0 +1,1511 @@
+(function () {
+  "use strict";
+
+  const DATA = window.ATLAS_DATA;
+  const app = document.getElementById("app");
+  const searchDialog = document.getElementById("searchDialog");
+  const compareDialog = document.getElementById("compareDialog");
+  const globalSearch = document.getElementById("globalSearch");
+  const searchResults = document.getElementById("searchResults");
+  const compareDock = document.getElementById("compareDock");
+  const toastEl = document.getElementById("toast");
+
+  if (!DATA || !app) return;
+
+  const countyMap = new Map(DATA.counties.map((county) => [county.id, county]));
+  const groupMap = DATA.groups;
+  const trackMap = DATA.tracks;
+
+  const matrixOppMap = {
+    m01: "nk-01", m02: "nk-02", m03: "nk-03",
+    m04: "yd-01", m05: "yd-02", m06: "rj-01",
+    m07: "ln-01", m08: "ln-03", m09: "xf-01",
+    m10: "xf-02", m11: "xw-01", m12: "xw-03",
+    m13: "jk-01", m14: "jk-02", m15: "rjx-01",
+    m16: "gx-01", m17: "gx-02", m18: "zg-01",
+    m19: "zg-02", m20: "dy-01", m21: "sy-01",
+    m22: "cy-01", m23: "ay-01", m24: "qn-01",
+    m25: "dn-02", m26: "xg-01", m27: "nd-01",
+    m28: "hc-01", m29: "sc-01"
+  };
+
+  const state = {
+    route: "home",
+    pendingOpp: null,
+    pendingSection: null,
+    explorer: { group: "all", track: "all", query: "" },
+    matrix: { track: "all", selected: "m07" },
+    compare: loadCompare(),
+    search: { query: "", active: 0, items: [] },
+    toastTimer: null
+  };
+
+  /* Lucide-style outline icons, vendored inline so the atlas works offline. */
+  const ICON_PATHS = {
+    search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>',
+    x: '<path d="M18 6 6 18M6 6l12 12"/>',
+    menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+    arrowRight: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+    arrowLeft: '<path d="M19 12H5M11 6l-6 6 6 6"/>',
+    arrowUpRight: '<path d="M7 17 17 7M8 7h9v9"/>',
+    chevronRight: '<path d="m9 18 6-6-6-6"/>',
+    chevronLeft: '<path d="m15 18-6-6 6-6"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    check: '<path d="m5 12 4 4L19 6"/>',
+    info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
+    alert: '<path d="M10.3 3.7 2.6 17a2 2 0 0 0 1.7 3h15.4a2 2 0 0 0 1.7-3L13.7 3.7a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4M12 17h.01"/>',
+    lightbulb: '<path d="M9 18h6M10 22h4M8.5 15.5A7 7 0 1 1 15.5 15.5c-.9.8-1.5 1.5-1.5 2.5h-4c0-1-.6-1.7-1.5-2.5Z"/>',
+    map: '<path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3V6ZM9 3v15M15 6v15"/>',
+    layers: '<path d="m12 2 9 5-9 5-9-5 9-5Z"/><path d="m3 12 9 5 9-5M3 17l9 5 9-5"/>',
+    factory: '<path d="M3 21V9l6 3V9l6 3V4h6v17H3Z"/><path d="M7 17h2M12 17h2M17 17h1"/>',
+    scan: '<path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 12h10M9 8h6M9 16h6"/>',
+    sparkles: '<path d="m12 3-1.2 3.3L7.5 7.5l3.3 1.2L12 12l1.2-3.3 3.3-1.2-3.3-1.2L12 3ZM5 15l-.8 2.2L2 18l2.2.8L5 21l.8-2.2L8 18l-2.2-.8L5 15ZM19 13l-.7 1.8-1.8.7 1.8.7L19 18l.7-1.8 1.8-.7-1.8-.7L19 13Z"/>',
+    flask: '<path d="M9 3h6M10 3v6l-5.5 9.5A2 2 0 0 0 6.2 22h11.6a2 2 0 0 0 1.7-3.5L14 9V3"/><path d="M8 15h8"/>',
+    network: '<rect x="9" y="3" width="6" height="5" rx="1"/><rect x="3" y="16" width="6" height="5" rx="1"/><rect x="15" y="16" width="6" height="5" rx="1"/><path d="M12 8v4M6 16v-2a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v2"/>',
+    target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
+    compass: '<circle cx="12" cy="12" r="9"/><path d="m16 8-2.5 5.5L8 16l2.5-5.5L16 8Z"/>',
+    bars: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+    building: '<path d="M4 21V5l8-3 8 3v16M9 21v-4h6v4M8 8h.01M12 8h.01M16 8h.01M8 12h.01M12 12h.01M16 12h.01"/>',
+    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    file: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6Z"/><path d="M14 2v6h6M8 13h8M8 17h5"/>',
+    ruler: '<path d="m3 17 14-14 4 4L7 21l-4-4ZM8 12l2 2M11 9l2 2M14 6l2 2"/>',
+    refresh: '<path d="M20 7h-5V2M4 17h5v5"/><path d="M5.5 8A8 8 0 0 1 20 7M4 17a8 8 0 0 0 14.5-1"/>',
+    shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/>',
+    copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>'
+  };
+
+  function icon(name, extraClass) {
+    const key = ICON_PATHS[name] ? name : "info";
+    return `<span class="icon ${extraClass || ""}" aria-hidden="true"><svg viewBox="0 0 24 24">${ICON_PATHS[key]}</svg></span>`;
+  }
+
+  function hydrateStaticIcons(root) {
+    (root || document).querySelectorAll("[data-icon]").forEach((el) => {
+      el.innerHTML = `<svg viewBox="0 0 24 24">${ICON_PATHS[el.dataset.icon] || ICON_PATHS.info}</svg>`;
+    });
+  }
+
+  function esc(value) {
+    return String(value ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#039;");
+  }
+
+  function kindLabel(kind) {
+    if (kind === "material") return "材料口径";
+    if (kind === "target") return "规划目标";
+    return "方向初筛";
+  }
+
+  function trackTag(trackId) {
+    const track = trackMap[trackId];
+    return `<span class="track-tag" style="color:${track.color};background:${track.soft}">${icon(track.icon)}${esc(track.name)}</span>`;
+  }
+
+  function kindTag(kind) {
+    return `<span class="kind-tag ${esc(kind)}">${kindLabel(kind)}</span>`;
+  }
+
+  function priorityLabel(priority) {
+    return DATA.priorities[priority]?.label || "机会研判";
+  }
+
+  function loadCompare() {
+    try {
+      const stored = JSON.parse(sessionStorage.getItem("gz-atlas-compare") || "[]");
+      return Array.isArray(stored) ? stored.filter((id) => countyMap.has(id)).slice(0, 3) : [];
+    } catch (error) {
+      return [];
+    }
+  }
+
+  function saveCompare() {
+    try {
+      sessionStorage.setItem("gz-atlas-compare", JSON.stringify(state.compare));
+    } catch (error) {
+      // Session storage may be unavailable on file:// or private mode; comparison still works in memory.
+    }
+  }
+
+  function showToast(message) {
+    if (!toastEl) return;
+    window.clearTimeout(state.toastTimer);
+    toastEl.textContent = message;
+    toastEl.classList.add("is-visible");
+    toastEl.style.bottom = state.compare.length ? "84px" : "26px";
+    state.toastTimer = window.setTimeout(() => toastEl.classList.remove("is-visible"), 2400);
+  }
+
+  function scrollToId(id, behavior) {
+    const target = document.getElementById(id);
+    if (target) target.scrollIntoView({ behavior: behavior || "smooth", block: "start" });
+  }
+
+  function navigateHomeSection(id) {
+    closeMobileNav();
+    if (state.route !== "home") {
+      state.pendingSection = id;
+      if (location.hash === "#/" || location.hash === "") {
+        renderHome();
+        window.setTimeout(() => {
+          scrollToId(id, "auto");
+          state.pendingSection = null;
+        }, 30);
+      } else {
+        location.hash = "#/";
+      }
+      return;
+    }
+    history.replaceState(null, "", `#${id}`);
+    scrollToId(id, "smooth");
+  }
+
+  function setActiveNav(key) {
+    document.querySelectorAll("[data-nav]").forEach((link) => {
+      link.classList.toggle("is-active", link.dataset.nav === key);
+    });
+  }
+
+  function closeMobileNav() {
+    const nav = document.getElementById("mobileNav");
+    const btn = document.getElementById("mobileMenuBtn");
+    if (!nav || !btn) return;
+    nav.hidden = true;
+    btn.setAttribute("aria-expanded", "false");
+  }
+
+  /* -----------------------------------------------------------------------
+   * HOME
+   * --------------------------------------------------------------------- */
+
+  function homeTemplate() {
+    const meta = DATA.meta;
+    return `
+      <section class="hero" aria-labelledby="heroTitle">
+        <div class="hero-inner">
+          <div class="hero-grid">
+            <div class="hero-copy reveal">
+              <div class="hero-kicker"><span class="pulse"></span> GANZHOU PRODUCER SERVICES ATLAS · 20 区县产业底盘</div>
+              <h1 id="heroTitle">
+                <span class="revenue-line"><b>${meta.revenueBase}</b><span class="unit">亿</span><span class="arrow">→</span><b>${meta.revenueTarget}</b><span class="unit">亿</span></span>
+                <span class="headline-accent">服务的机会，<br>长在工厂之外。</span>
+              </h1>
+              <p class="hero-lead">赣州 20 个区县的制造企业，正在同时经历三件事：<strong>数字化改造、品牌化跃升、链条化补短。</strong>这三件事不是零散订单，而是生产性服务的结构性入口。</p>
+              <div class="hero-actions">
+                <button class="btn btn-primary" type="button" data-home-section="county-explorer">查询区县机会 ${icon("arrowRight")}</button>
+                <button class="btn btn-ghost-light" type="button" data-home-section="opportunity-matrix">打开机会矩阵 ${icon("compass")}</button>
+              </div>
+              <div class="hero-kpis" aria-label="三个核心数字">
+                <div class="hero-kpi">
+                  <strong>${meta.revenueBase}亿 <span style="color:var(--mint);font-weight:500">→</span> ${meta.revenueTarget}亿</strong>
+                  <span>赣州“十五五”规上工业营收目标</span>
+                </div>
+                <div class="hero-kpi">
+                  <strong>6<small>个</small></strong>
+                  <span>千亿产业集群：有色稀金、电子、家居、纺织、新能源、装备</span>
+                </div>
+                <div class="hero-kpi">
+                  <strong>20<small>个</small></strong>
+                  <span>县（市、区）观察单元，至少 10 个形成或冲击 200 亿级集群</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="coordinate-card reveal reveal-delay-1" aria-labelledby="coordinateTitle">
+              <div class="coordinate-head">
+                <div>
+                  <span class="eyebrow">OPPORTUNITY COORDINATES</span>
+                  <h2 id="coordinateTitle">20 区县机会坐标</h2>
+                </div>
+                <p>横轴：标准化复制潜力<br>纵轴：专业壁垒与客单价潜力</p>
+              </div>
+              <div class="coordinate-chart-wrap" id="coordinateWrap">
+                <div class="coord-tooltip" id="coordTooltip" role="tooltip"></div>
+              </div>
+              <div class="coordinate-legend" aria-label="区县分组图例">
+                ${Object.entries(groupMap).map(([id, group]) => `<span><i style="background:${group.color}"></i>${esc(group.name)}</span>`).join("")}
+              </div>
+            </div>
+          </div>
+
+          <div class="cluster-strip reveal reveal-delay-2">
+            <span class="cluster-strip-title">六大千亿产业集群</span>
+            <div class="cluster-list">
+              <span>有色金属和新材料</span><span>电子信息</span><span>现代家居</span><span>纺织服装</span><span>新能源</span><span>装备制造</span>
+            </div>
+            <span class="cluster-strip-note">我们不建工厂，我们服务建工厂的人。</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="section policy-section" id="strategy-anchor" aria-labelledby="policyTitle">
+        <div class="section-inner">
+          <div class="section-head">
+            <div>
+              <span class="eyebrow">01 · STRATEGY ANCHOR</span>
+              <h2 id="policyTitle">先回答“为什么是现在”</h2>
+            </div>
+            <p>需求并非从零创造。规划目标、载体建设与已完成的第一轮数字化，共同划出了一条已经存在的增长曲线；服务商要做的是找到卡位。</p>
+          </div>
+
+          <div class="policy-lead">
+            <blockquote>政策不是背景板，<br>而是<em>第一批预算科目</em>。</blockquote>
+            <p>${esc(DATA.policy.intro)}</p>
+          </div>
+
+          <div class="policy-targets" aria-label="赣州市生产性服务业量化目标">
+            ${DATA.policy.targets.map((target) => `
+              <div class="policy-target">
+                <div class="policy-target-value">${esc(target.value)}<small>${esc(target.unit)}</small></div>
+                <h3>${esc(target.label)}</h3>
+                <p>${esc(target.note)}</p>
+              </div>`).join("")}
+          </div>
+
+          <div class="policy-levers">
+            <div class="subsection-title">
+              <h3>从政策语言，翻译成付费场景</h3>
+              <span>三个最值得下注的方向</span>
+            </div>
+            <div class="levers-grid">
+              ${DATA.policy.levers.map((lever) => `
+                <article class="lever-card">
+                  <div class="lever-top">
+                    <span class="lever-icon">${icon(lever.icon)}</span>
+                    <span class="lever-no">${esc(lever.no)} / 03</span>
+                  </div>
+                  <h4>${esc(lever.title)}</h4>
+                  <span class="lever-tag">${esc(lever.tag)}</span>
+                  <p>${esc(lever.body)}</p>
+                  <div class="lever-implication">${esc(lever.implication)}</div>
+                </article>`).join("")}
+            </div>
+            <div class="source-note">${icon("info")}<span>${esc(DATA.policy.note)}</span></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section gaps-section" id="demand-gaps" aria-labelledby="gapsTitle">
+        <div class="section-inner">
+          <div class="section-head">
+            <div>
+              <span class="eyebrow">02 · DEMAND DIAGNOSIS</span>
+              <h2 id="gapsTitle">四道缺口，决定谁愿意持续付费</h2>
+            </div>
+            <p>不是所有“生产性服务”都同样值得投入。我们把区县底盘还原为订单、效率、信任、工艺四类缺口，再用它筛选机会。</p>
+          </div>
+          <div class="gaps-grid">
+            ${DATA.gaps.map((gap) => `
+              <article class="gap-card">
+                <div class="gap-head"><span class="gap-no">${esc(gap.no)}</span><span class="gap-code">${esc(gap.code)}</span></div>
+                <h3>${esc(gap.name)}</h3>
+                <h4>${esc(gap.short)}</h4>
+                <p>${esc(gap.desc)}</p>
+                <div class="gap-services">${gap.services.map((item) => `<span>${esc(item)}</span>`).join("")}</div>
+              </article>`).join("")}
+          </div>
+          <div class="gap-conclusion">
+            <p>下一轮增量，未必来自再建一个园区，而来自提高存量资产的<em>利用率、周转率和溢价率</em>。</p>
+            <button class="text-btn" type="button" data-home-section="county-explorer" style="color:var(--teal);font-size:13px;font-weight:700">用四道缺口看 20 个区县 ${icon("arrowRight")}</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="section explorer-section" id="county-explorer" aria-labelledby="explorerTitle">
+        <div class="section-inner">
+          <div class="section-head">
+            <div>
+              <span class="eyebrow">03 · COUNTY EXPLORER</span>
+              <h2 id="explorerTitle">20 张区县产业名片，一张可查询的服务地图</h2>
+            </div>
+            <p>按服务逻辑分组，而不是按行政区罗列。先选产业组，再按服务方向或关键词筛选；点击任一区县进入独立图谱页。</p>
+          </div>
+          <div class="group-tabs" id="groupTabs" role="tablist" aria-label="区县产业分组"></div>
+          <div class="explorer-toolbar">
+            <div class="local-search" id="localSearchWrap">
+              ${icon("search")}
+              <label class="sr-only" for="localSearch">筛选区县、产业或服务机会</label>
+              <input id="localSearch" type="search" placeholder="在 20 个区县中搜索：PCB、共享、检测、品牌…" autocomplete="off">
+              <button class="clear-local" type="button" aria-label="清空本地搜索">${icon("x")}</button>
+            </div>
+            <div class="track-filters" id="trackFilters" role="group" aria-label="按服务方向筛选"></div>
+          </div>
+          <div class="explorer-result-meta">
+            <span id="explorerCount"></span>
+            <span>点击卡片进入独立图谱 · 可勾选最多 3 个区县横向对比</span>
+          </div>
+          <div class="county-grid" id="countyGrid"></div>
+        </div>
+      </section>
+
+      <section class="section matrix-section" id="opportunity-matrix" aria-labelledby="matrixTitle">
+        <div class="section-inner">
+          <div class="section-head">
+            <div>
+              <span class="eyebrow">04 · SERVICE OPPORTUNITY MATRIX</span>
+              <h2 id="matrixTitle">服务机会矩阵：哪些值得深耕，哪些适合放大</h2>
+            </div>
+            <p>横轴看复制能力，纵轴看专业壁垒与客单价潜力。没有市场规模估算，只有可用于讨论优先级的相对位置；点击气泡查看切口与首单路径。</p>
+          </div>
+          <div class="matrix-toolbar">
+            <div class="track-filters" id="matrixFilters" role="group" aria-label="按服务方向筛选矩阵"></div>
+            <span class="matrix-toolbar-note">气泡越大，代表综合机会显著度越高（编辑研判）</span>
+          </div>
+          <div class="matrix-shell">
+            <div class="matrix-chart-side">
+              <div class="matrix-chart-head">
+                <h3>机会坐标分布</h3>
+                <span>同向气泡可点击切换 · 标签密集时仅显示重点气泡名称</span>
+              </div>
+              <div class="matrix-svg-wrap" id="matrixChartWrap"></div>
+              <div class="matrix-legend" aria-label="服务方向图例">
+                ${Object.entries(trackMap).map(([id, track]) => `<span><i style="background:${track.color}"></i>${esc(track.name)}</span>`).join("")}
+              </div>
+            </div>
+            <aside class="matrix-detail" id="matrixDetail" aria-live="polite"></aside>
+          </div>
+          <div class="matrix-selected-list" id="matrixSelectedList" aria-label="矩阵机会快捷列表"></div>
+        </div>
+      </section>
+
+      <section class="section method-section" id="methodology" aria-labelledby="methodTitle">
+        <div class="section-inner">
+          <div class="section-head">
+            <div>
+              <span class="eyebrow">05 · METHODOLOGY & SOURCES</span>
+              <h2 id="methodTitle">我们如何判断一个机会值不值得做</h2>
+            </div>
+            <p>图谱不是招商手册，也不是统计年鉴。它把已给材料、产业方向初筛与编辑研判分层呈现，方便继续访谈、核验和迭代。</p>
+          </div>
+          <div class="method-lead">
+            ${icon("compass")}
+            <p>${esc(DATA.methodology.thesis)}</p>
+          </div>
+          <div class="method-grid">
+            <div class="method-block">
+              <h3>四条筛选标准</h3>
+              <div class="standards-list">
+                ${DATA.methodology.standards.map((item, index) => `
+                  <div class="standard-item">
+                    <strong>${icon("check")} ${index + 1}. ${esc(item.title)}</strong>
+                    <p>${esc(item.desc)}</p>
+                  </div>`).join("")}
+              </div>
+            </div>
+            <div class="method-block">
+              <h3>三类证据标签</h3>
+              <div class="evidence-list">
+                ${DATA.methodology.evidence.map((item) => `
+                  <div class="evidence-item">
+                    <span class="kind-tag ${item.style}">${esc(item.label)}</span>
+                    <p>${esc(item.desc)}</p>
+                  </div>`).join("")}
+              </div>
+            </div>
+          </div>
+          <div class="source-note" style="margin-top:18px;color:var(--ink-3)">${icon("map")}<span><strong>观察单元口径：</strong>${esc(DATA.methodology.scope)}</span></div>
+          <div class="method-disclaimer">${icon("alert")}<span><strong>使用边界：</strong>${esc(DATA.methodology.scores)} 网页为研究演示版，量化口径来自委托材料，尚未独立核验原始文件；其余区县仅做产业方向初筛，不写未经核验的营收、企业数量等数字。</span></div>
+        </div>
+      </section>
+    `;
+  }
+
+  function renderHome() {
+    state.route = "home";
+    document.title = "赣州制造服务机会图谱｜20 区县制造业底盘与生产性服务机会";
+    setActiveNav("overview");
+    app.innerHTML = homeTemplate();
+    hydrateStaticIcons(app);
+    renderCoordinateChart();
+    renderGroupTabs();
+    renderTrackFilters("trackFilters", "home");
+    renderTrackFilters("matrixFilters", "matrix");
+    renderCountyExplorer();
+    renderMatrix();
+    syncCompareUI();
+    if (state.pendingSection) {
+      const target = state.pendingSection;
+      state.pendingSection = null;
+      window.setTimeout(() => scrollToId(target, "auto"), 30);
+    }
+  }
+
+  function coordinatePosition(county) {
+    const left = 48;
+    const top = 28;
+    const width = 604;
+    const height = 350;
+    return {
+      px: left + (county.coordinate.x / 100) * width,
+      py: top + ((100 - county.coordinate.y) / 100) * height
+    };
+  }
+
+  function renderCoordinateChart() {
+    const wrap = document.getElementById("coordinateWrap");
+    if (!wrap) return;
+    const W = 680;
+    const H = 430;
+    const left = 48;
+    const top = 28;
+    const right = 28;
+    const bottom = 52;
+    const plotW = W - left - right;
+    const plotH = H - top - bottom;
+    const midX = left + plotW / 2;
+    const midY = top + plotH / 2;
+    const labelPos = {
+      nankang: [-13, 3, "end"], yudu: [-13, 3, "end"], ruijin: [-12, -11, "end"],
+      longnan: [14, 4, "start"], xinfeng: [14, -5, "start"], xunwu: [-13, 3, "end"],
+      jingkai: [-13, 3, "end"], rongjiang: [13, 11, "start"], ganxian: [0, -19, "middle"],
+      zhanggong: [-14, 4, "end"], dayu: [0, 23, "middle"], shangyou: [14, -3, "start"],
+      chongyi: [-13, 12, "end"], anyuan: [14, 3, "start"], quannan: [-13, -10, "end"],
+      dingnan: [14, 3, "start"], xingguo: [14, -1, "start"], ningdu: [-13, 12, "end"],
+      huichang: [-14, 4, "end"], shicheng: [14, 13, "start"]
+    };
+
+    const svg = `
+      <svg class="coordinate-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="20 个区县的机会坐标散点图，按四种产业分组着色">
+        <defs>
+          <clipPath id="coordPlotClip"><rect x="${left}" y="${top}" width="${plotW}" height="${plotH}" rx="4"/></clipPath>
+        </defs>
+        <rect x="${left}" y="${top}" width="${plotW}" height="${plotH}" rx="4" fill="#eef2ed"/>
+        <g clip-path="url(#coordPlotClip)">
+          <rect x="${left}" y="${top}" width="${plotW / 2}" height="${plotH / 2}" fill="#f7f9f6"/>
+          <rect x="${midX}" y="${midY}" width="${plotW / 2}" height="${plotH / 2}" fill="#f7f9f6"/>
+          ${[25, 50, 75].map((v) => `<line class="coord-grid-line" x1="${left + plotW * v / 100}" y1="${top}" x2="${left + plotW * v / 100}" y2="${top + plotH}"/>`).join("")}
+          ${[25, 50, 75].map((v) => `<line class="coord-grid-line" x1="${left}" y1="${top + plotH * v / 100}" x2="${left + plotW}" y2="${top + plotH * v / 100}"/>`).join("")}
+        </g>
+        <line class="coord-axis" x1="${left}" y1="${top + plotH}" x2="${left + plotW}" y2="${top + plotH}"/>
+        <line class="coord-axis" x1="${left}" y1="${top}" x2="${left}" y2="${top + plotH}"/>
+        <text class="coord-quadrant-label" x="${left + 11}" y="${top + 20}">专业深耕</text>
+        <text class="coord-quadrant-label" x="${left + plotW - 11}" y="${top + 20}" text-anchor="end">垂直基础设施</text>
+        <text class="coord-quadrant-label" x="${left + 11}" y="${top + plotH - 12}">区域配套</text>
+        <text class="coord-quadrant-label" x="${left + plotW - 11}" y="${top + plotH - 12}" text-anchor="end">规模运营</text>
+        <text class="coord-axis-label" x="${left + plotW / 2}" y="${H - 12}" text-anchor="middle">标准化复制潜力 →</text>
+        <text class="coord-axis-label" x="${16}" y="${top + plotH / 2}" text-anchor="middle" transform="rotate(-90 16 ${top + plotH / 2})">专业壁垒 / 客单价潜力 →</text>
+        ${DATA.counties.map((county) => {
+          const { px, py } = coordinatePosition(county);
+          const group = groupMap[county.group];
+          const radius = county.coordinate.size * 0.57;
+          const [dx, dy, anchor] = labelPos[county.id] || [0, -18, "middle"];
+          return `
+            <g>
+              <circle class="coord-dot" data-county="${county.id}" tabindex="0" role="button" aria-label="${esc(county.name)}：${esc(county.role)}，点击查看区县图谱" cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="${radius.toFixed(1)}" fill="${group.color}" fill-opacity="0.88"/>
+              <text class="coord-dot-label" x="${(px + dx).toFixed(1)}" y="${(py + dy).toFixed(1)}" text-anchor="${anchor}">${esc(county.shortName)}</text>
+            </g>`;
+        }).join("")}
+      </svg>`;
+    wrap.insertAdjacentHTML("afterbegin", svg);
+  }
+
+  function showCoordinateTooltip(countyId) {
+    const tooltip = document.getElementById("coordTooltip");
+    const wrap = document.getElementById("coordinateWrap");
+    const county = countyMap.get(countyId);
+    if (!tooltip || !wrap || !county) return;
+    const group = groupMap[county.group];
+    const { px, py } = coordinatePosition(county);
+    tooltip.innerHTML = `
+      <strong>${esc(county.name)} <small>${esc(county.code)}</small></strong>
+      <p>${esc(county.role)} · ${esc(county.title)}<br>${esc(county.tagline)}</p>
+      <span class="tooltip-cta">查看区县图谱 ${icon("arrowUpRight")}</span>`;
+    const leftPct = Math.min(80, Math.max(18, (px / 680) * 100));
+    const topPct = Math.max(23, (py / 430) * 100);
+    tooltip.style.left = `${leftPct}%`;
+    tooltip.style.top = `${topPct}%`;
+    tooltip.classList.add("is-visible");
+  }
+
+  function hideCoordinateTooltip() {
+    document.getElementById("coordTooltip")?.classList.remove("is-visible");
+  }
+
+  function renderGroupTabs() {
+    const host = document.getElementById("groupTabs");
+    if (!host) return;
+    const groups = [
+      { id: "all", name: "全部区县", code: "ALL", color: "#12211d", thesis: "20 个观察单元，一张服务地图。", count: DATA.counties.length },
+      ...Object.entries(groupMap).map(([id, group]) => ({ id, ...group, count: group.counties.length }))
+    ];
+    host.innerHTML = groups.map((group) => `
+      <button class="group-tab ${state.explorer.group === group.id ? "is-active" : ""}" type="button" role="tab" aria-selected="${state.explorer.group === group.id}" data-group="${group.id}" style="--group-color:${group.color};--group-ink:${group.ink || group.color}">
+        <span class="group-tab-top"><span class="group-tab-code">${esc(group.code)}</span><span class="group-tab-count">${group.count}</span></span>
+        <strong>${esc(group.name)}</strong>
+        <small>${esc(group.thesis)}</small>
+      </button>`).join("");
+  }
+
+  function renderTrackFilters(hostId, scope) {
+    const host = document.getElementById(hostId);
+    if (!host) return;
+    const active = scope === "matrix" ? state.matrix.track : state.explorer.track;
+    const attr = scope === "matrix" ? "data-matrix-track" : "data-home-track";
+    host.innerHTML = `
+      <button class="filter-chip ${active === "all" ? "is-active" : ""}" type="button" ${attr}="all">全部方向</button>
+      ${Object.entries(trackMap).map(([id, track]) => `
+        <button class="filter-chip ${active === id ? "is-active" : ""}" type="button" ${attr}="${id}" style="--chip-color:${track.color}"><i></i>${esc(track.short)}</button>`).join("")}`;
+  }
+
+  function filteredCounties() {
+    const { group, track, query } = state.explorer;
+    const q = query.trim().toLowerCase();
+    return DATA.counties.filter((county) => {
+      if (group !== "all" && county.group !== group) return false;
+      if (track !== "all" && !county.opportunities.some((opp) => opp.track === track)) return false;
+      if (!q) return true;
+      const haystack = [
+        county.name, county.shortName, county.title, county.role, county.tagline,
+        county.baseline, county.contradiction, ...county.industries,
+        ...county.signals.flatMap((signal) => [signal.value, signal.label, signal.note]),
+        ...county.opportunities.flatMap((opp) => [opp.name, opp.headline, opp.why, opp.payer, opp.offer, trackMap[opp.track].name])
+      ].join(" ").toLowerCase();
+      return q.split(/\s+/).every((term) => haystack.includes(term));
+    });
+  }
+
+  function compareButtonInner(countyId) {
+    const selected = state.compare.includes(countyId);
+    return `${icon(selected ? "check" : "plus")}<span>${selected ? "已加入对比" : "加入对比"}</span>`;
+  }
+
+  function countyCardTemplate(county) {
+    const group = groupMap[county.group];
+    const selected = state.compare.includes(county.id);
+    return `
+      <article class="county-card" style="--group-color:${group.color};--group-soft:${group.soft};--group-ink:${group.ink}">
+        <div class="county-card-top">
+          <span class="county-code"><i></i>${esc(county.code)} · ${esc(group.short)}</span>
+          <button class="compare-toggle ${selected ? "is-selected" : ""}" type="button" data-compare-id="${county.id}" aria-pressed="${selected}" aria-label="${selected ? "从对比中移除" : "加入对比"}${esc(county.name)}">${compareButtonInner(county.id)}</button>
+        </div>
+        <div class="county-card-body">
+          <div class="county-card-title-row">
+            <h3>${esc(county.name)}</h3>
+            <span class="county-role">${esc(county.role)}</span>
+          </div>
+          <div class="county-industry-line">${esc(county.title)}</div>
+          <p class="county-tagline">${esc(county.tagline)}</p>
+          <div class="county-signals">
+            ${county.signals.slice(0, 2).map((signal) => `
+              <div class="county-signal">
+                <strong>${esc(signal.value)}</strong>
+                <span>${esc(signal.label)} · ${kindLabel(signal.kind)}</span>
+              </div>`).join("")}
+          </div>
+          <div class="county-card-opps">
+            <div class="county-card-opps-label">核心服务机会</div>
+            <ul>
+              ${county.opportunities.slice(0, 2).map((opp) => `<li><i style="--track-color:${trackMap[opp.track].color}"></i>${esc(opp.name)}</li>`).join("")}
+            </ul>
+          </div>
+        </div>
+        <div class="county-card-foot">
+          <span class="group-name">${esc(group.name)}</span>
+          <a href="#/county/${county.id}">进入区县图谱 ${icon("arrowRight")}</a>
+        </div>
+      </article>`;
+  }
+
+  function renderCountyExplorer() {
+    const grid = document.getElementById("countyGrid");
+    const count = document.getElementById("explorerCount");
+    const wrap = document.getElementById("localSearchWrap");
+    const localInput = document.getElementById("localSearch");
+    if (!grid || !count) return;
+    document.querySelectorAll("#groupTabs .group-tab").forEach((tab) => {
+      const active = tab.dataset.group === state.explorer.group;
+      tab.classList.toggle("is-active", active);
+      tab.setAttribute("aria-selected", String(active));
+    });
+    document.querySelectorAll("#trackFilters .filter-chip").forEach((chip) => {
+      chip.classList.toggle("is-active", chip.dataset.homeTrack === state.explorer.track);
+    });
+    if (wrap) wrap.classList.toggle("has-value", Boolean(state.explorer.query));
+    if (localInput && localInput.value !== state.explorer.query) localInput.value = state.explorer.query;
+
+    const list = filteredCounties();
+    const activeGroup = state.explorer.group === "all" ? null : groupMap[state.explorer.group];
+    const filterParts = [];
+    if (activeGroup) filterParts.push(activeGroup.name);
+    if (state.explorer.track !== "all") filterParts.push(trackMap[state.explorer.track].name);
+    if (state.explorer.query.trim()) filterParts.push(`“${state.explorer.query.trim()}”`);
+    count.innerHTML = `显示 <strong>${list.length}</strong> / ${DATA.counties.length} 个区县${filterParts.length ? ` · ${esc(filterParts.join(" × "))}` : " · 全部分组"}`;
+
+    if (!list.length) {
+      grid.innerHTML = `
+        <div class="empty-state" style="grid-column:1/-1">
+          ${icon("search")}
+          <h3>没有找到匹配的区县或机会</h3>
+          <p>试试更短的关键词，或清空分组与服务方向筛选。</p>
+          <button class="btn btn-dark btn-sm" type="button" data-reset-explorer>重置筛选</button>
+        </div>`;
+      return;
+    }
+    grid.innerHTML = list.map(countyCardTemplate).join("");
+  }
+
+  function renderMatrixFilters() {
+    const host = document.getElementById("matrixFilters");
+    if (!host) return;
+    host.querySelectorAll(".filter-chip").forEach((chip) => {
+      chip.classList.toggle("is-active", chip.dataset.matrixTrack === state.matrix.track);
+    });
+  }
+
+  function matrixPosition(item) {
+    const left = 58;
+    const top = 28;
+    const width = 710;
+    const height = 474;
+    return {
+      px: left + (item.x / 100) * width,
+      py: top + ((100 - item.y) / 100) * height
+    };
+  }
+
+  function matrixLabelOffsets(item) {
+    const map = {
+      m01: [0, 24, "middle"], m03: [0, -22, "middle"], m04: [0, -23, "middle"],
+      m07: [16, 4, "start"], m09: [-14, -13, "end"], m10: [-14, 4, "end"],
+      m11: [-14, 4, "end"], m13: [15, 4, "start"], m15: [-13, 13, "end"],
+      m16: [0, -21, "middle"], m17: [-14, 4, "end"], m18: [0, -20, "middle"],
+      m19: [15, 4, "start"], m20: [-14, 4, "end"], m23: [0, 23, "middle"]
+    };
+    return map[item.id] || [0, 21, "middle"];
+  }
+
+  function renderMatrix() {
+    renderMatrixFilters();
+    const wrap = document.getElementById("matrixChartWrap");
+    const detail = document.getElementById("matrixDetail");
+    const list = document.getElementById("matrixSelectedList");
+    if (!wrap || !detail || !list) return;
+
+    const W = 800;
+    const H = 566;
+    const left = 58;
+    const top = 28;
+    const right = 32;
+    const bottom = 64;
+    const plotW = W - left - right;
+    const plotH = H - top - bottom;
+    const midX = left + plotW / 2;
+    const midY = top + plotH / 2;
+    const activeTrack = state.matrix.track;
+    const items = DATA.matrix;
+    const selected = items.find((item) => item.id === state.matrix.selected) || items[0];
+
+    wrap.innerHTML = `
+      <svg class="matrix-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="生产性服务机会矩阵，共 ${items.length} 个机会气泡">
+        <rect class="matrix-quadrant-bg" x="${left}" y="${top}" width="${plotW / 2}" height="${plotH / 2}"/>
+        <rect class="matrix-quadrant-bg alt" x="${midX}" y="${top}" width="${plotW / 2}" height="${plotH / 2}"/>
+        <rect class="matrix-quadrant-bg alt" x="${left}" y="${midY}" width="${plotW / 2}" height="${plotH / 2}"/>
+        <rect class="matrix-quadrant-bg" x="${midX}" y="${midY}" width="${plotW / 2}" height="${plotH / 2}"/>
+        <line class="matrix-midline" x1="${midX}" y1="${top}" x2="${midX}" y2="${top + plotH}"/>
+        <line class="matrix-midline" x1="${left}" y1="${midY}" x2="${left + plotW}" y2="${midY}"/>
+        <rect x="${left}" y="${top}" width="${plotW}" height="${plotH}" fill="none" stroke="#c5d0c9"/>
+
+        <text class="matrix-quadrant-title" x="${left + 14}" y="${top + 23}">专业深耕</text>
+        <text class="matrix-quadrant-desc" x="${left + 14}" y="${top + 40}">壁垒高 · 需专家与资质</text>
+        <text class="matrix-quadrant-title" x="${left + plotW - 14}" y="${top + 23}" text-anchor="end">垂直基础设施</text>
+        <text class="matrix-quadrant-desc" x="${left + plotW - 14}" y="${top + 40}" text-anchor="end">壁垒高 · 可跨县复制</text>
+        <text class="matrix-quadrant-title" x="${left + 14}" y="${top + plotH - 31}">区域配套</text>
+        <text class="matrix-quadrant-desc" x="${left + 14}" y="${top + plotH - 14}">重关系 · 重本地交付</text>
+        <text class="matrix-quadrant-title" x="${left + plotW - 14}" y="${top + plotH - 31}" text-anchor="end">规模运营</text>
+        <text class="matrix-quadrant-desc" x="${left + plotW - 14}" y="${top + plotH - 14}" text-anchor="end">标准化 · 靠规模摊薄</text>
+
+        ${[25, 50, 75].map((v) => `<line x1="${left + plotW * v / 100}" y1="${top}" x2="${left + plotW * v / 100}" y2="${top + plotH}" stroke="#cfd8d2" stroke-width="1" stroke-dasharray="2 6" opacity="${v === 50 ? 0 : 0.6}"/>`).join("")}
+        ${[25, 50, 75].map((v) => `<line x1="${left}" y1="${top + plotH * v / 100}" x2="${left + plotW}" y2="${top + plotH * v / 100}" stroke="#cfd8d2" stroke-width="1" stroke-dasharray="2 6" opacity="${v === 50 ? 0 : 0.6}"/>`).join("")}
+
+        <text class="matrix-axis-label" x="${left + plotW / 2}" y="${H - 15}" text-anchor="middle">标准化复制潜力 →</text>
+        <text class="matrix-axis-label" x="17" y="${top + plotH / 2}" text-anchor="middle" transform="rotate(-90 17 ${top + plotH / 2})">专业壁垒 / 客单价潜力 →</text>
+        <text class="matrix-axis-note" x="${left}" y="${top + plotH + 22}">弱</text>
+        <text class="matrix-axis-note" x="${left + plotW}" y="${top + plotH + 22}" text-anchor="end">强</text>
+
+        ${items.map((item) => {
+          const track = trackMap[item.track];
+          const { px, py } = matrixPosition(item);
+          const radius = item.r * 0.68;
+          const dim = activeTrack !== "all" && item.track !== activeTrack;
+          const isActive = item.id === selected.id;
+          const showLabel = !dim && (item.r >= 18 || isActive);
+          const [dx, dy, anchor] = matrixLabelOffsets(item);
+          return `
+            <g>
+              <circle class="matrix-bubble ${dim ? "is-dimmed" : ""} ${isActive ? "is-active" : ""}" data-matrix-id="${item.id}" tabindex="${dim ? "-1" : "0"}" role="button" aria-label="${esc(item.countyName)}：${esc(item.name)}，${esc(track.name)}" cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="${radius.toFixed(1)}" fill="${track.color}" fill-opacity="0.76" stroke="${track.color}"/>
+              ${showLabel ? `<text class="matrix-bubble-label" x="${(px + dx).toFixed(1)}" y="${(py + dy).toFixed(1)}" text-anchor="${anchor}">${esc(item.short)}</text>` : ""}
+            </g>`;
+        }).join("")}
+      </svg>`;
+
+    renderMatrixDetail(selected);
+    const quickItems = activeTrack === "all"
+      ? [...items].sort((a, b) => b.r - a.r).slice(0, 8)
+      : items.filter((item) => item.track === activeTrack);
+    list.innerHTML = quickItems.map((item) => {
+      const track = trackMap[item.track];
+      return `<button class="matrix-selected-item ${item.id === selected.id ? "is-active" : ""}" type="button" data-matrix-id="${item.id}" style="--track-color:${track.color}"><i></i><span>${esc(item.countyName)} · ${esc(item.short)}</span></button>`;
+    }).join("");
+  }
+
+  function renderMatrixDetail(item) {
+    const detail = document.getElementById("matrixDetail");
+    if (!detail || !item) return;
+    const county = countyMap.get(item.county);
+    const track = trackMap[item.track];
+    const oppId = matrixOppMap[item.id];
+    const opp = county.opportunities.find((entry) => entry.id === oppId) || county.opportunities.find((entry) => entry.track === item.track) || county.opportunities[0];
+    const visibleItems = state.matrix.track === "all" ? DATA.matrix : DATA.matrix.filter((entry) => entry.track === state.matrix.track);
+    const currentIndex = Math.max(0, visibleItems.findIndex((entry) => entry.id === item.id));
+    detail.innerHTML = `
+      <div class="matrix-detail-top">
+        <span class="eyebrow">SELECTED OPPORTUNITY</span>
+        <span class="matrix-detail-priority">${esc(priorityLabel(opp.priority))} · ${esc(item.track === opp.track ? track.short : track.short)}</span>
+      </div>
+      <h3>${esc(item.name)}</h3>
+      <div class="matrix-detail-county">${esc(county.name)} · ${esc(county.role)}</div>
+      <p>${esc(opp.why)}</p>
+      <dl class="matrix-detail-metrics">
+        <div class="matrix-detail-metric"><dt>谁会付费</dt><dd>${esc(opp.payer)}</dd></div>
+        <div class="matrix-detail-metric"><dt>首单产品</dt><dd>${esc(opp.offer)}</dd></div>
+        <div class="matrix-detail-metric"><dt>90 天验证</dt><dd>${esc(opp.validation)}</dd></div>
+      </dl>
+      <a class="matrix-detail-link" href="#/county/${county.id}">打开 ${esc(county.name)} 完整图谱 ${icon("arrowUpRight")}</a>
+      <div class="matrix-detail-nav">
+        <button type="button" data-matrix-step="-1" aria-label="上一个机会">${icon("chevronLeft")}</button>
+        <button type="button" data-matrix-step="1" aria-label="下一个机会">${icon("chevronRight")}</button>
+        <span>${String(currentIndex + 1).padStart(2, "0")} / ${String(visibleItems.length).padStart(2, "0")} · 当前筛选</span>
+      </div>`;
+  }
+
+  function selectMatrixItem(id) {
+    const item = DATA.matrix.find((entry) => entry.id === id);
+    if (!item) return;
+    state.matrix.selected = id;
+    renderMatrix();
+  }
+
+  /* -----------------------------------------------------------------------
+   * COUNTY DETAIL
+   * --------------------------------------------------------------------- */
+
+  function findRelated(county) {
+    const sameGroup = groupMap[county.group].counties
+      .filter((id) => id !== county.id)
+      .map((id) => ({ county: countyMap.get(id), reason: "同属一个产业组，客户与交付网络可共享" }));
+    const dominantTrack = county.opportunities[0].track;
+    const sameTrack = DATA.counties
+      .filter((entry) => entry.id !== county.id && !sameGroup.some((related) => related.county.id === entry.id) && entry.opportunities.some((opp) => opp.track === dominantTrack))
+      .map((entry) => ({ county: entry, reason: `同样聚焦${trackMap[dominantTrack].name}，能力模块可复用` }));
+    return [...sameGroup, ...sameTrack].slice(0, 4);
+  }
+
+  function countyTemplate(county) {
+    const group = groupMap[county.group];
+    const related = findRelated(county);
+    const style = `--group-color:${group.color};--group-soft:${group.soft};--group-ink:${group.ink}`;
+    return `
+      <div class="county-page" style="${style}">
+        <section class="county-hero">
+          <div class="county-hero-inner">
+            <div class="county-hero-copy reveal">
+              <nav class="breadcrumb" aria-label="面包屑导航">
+                <a href="#/">全市图谱</a><span class="sep">/</span>
+                <button type="button" class="text-btn" data-home-section="county-explorer" style="padding:0;font-size:11px">区县查询</button><span class="sep">/</span>
+                <span>${esc(county.name)}</span>
+              </nav>
+              <div class="county-hero-meta" style="margin-top:24px">
+                <span class="county-hero-code">${esc(county.code)} · ${esc(group.code)}组 ${esc(group.short)}</span>
+                <span class="county-hero-role">${esc(county.role)}</span>
+              </div>
+              <h1>${esc(county.name)}</h1>
+              <div class="county-hero-title">${esc(county.title)}</div>
+              <p class="county-hero-thesis">${esc(county.tagline)}</p>
+              <div class="county-industry-tags">
+                ${county.industries.map((industry) => `<span class="tag">${esc(industry)}</span>`).join("")}
+              </div>
+              <div class="county-hero-actions">
+                <button class="btn btn-dark" type="button" data-home-section="opportunity-matrix">在机会矩阵中查看 ${icon("compass")}</button>
+                <button class="compare-toggle ${state.compare.includes(county.id) ? "is-selected" : ""}" type="button" data-compare-id="${county.id}" aria-pressed="${state.compare.includes(county.id)}" style="height:46px;padding:0 14px;border-color:var(--line);background:${state.compare.includes(county.id) ? "var(--ink)" : "rgba(255,255,255,.6)"}">${compareButtonInner(county.id)}</button>
+              </div>
+            </div>
+            <aside class="county-signal-panel reveal reveal-delay-1" aria-label="${esc(county.name)}关键底盘信号">
+              <div class="signal-panel-head"><span>先看底盘 / KEY SIGNALS</span><span>${county.signals.some((signal) => signal.kind === "material") ? "含材料口径 · 待核验原文" : "方向初筛 · 不含未核验统计"}</span></div>
+              <div class="signal-list">
+                ${county.signals.map((signal) => `
+                  <div class="signal-row">
+                    <div class="signal-value">${esc(signal.value)}</div>
+                    <div class="signal-desc">
+                      <strong>${esc(signal.label)} ${kindTag(signal.kind)}</strong>
+                      <span>${esc(signal.note)}</span>
+                    </div>
+                  </div>`).join("")}
+              </div>
+              <div class="county-coordinate-row">
+                <div class="coordinate-mini"><span>机会坐标</span><span class="coordinate-mini-values"><span>复制 ${county.coordinate.x}</span><span>壁垒 ${county.coordinate.y}</span></span></div>
+                <span class="coordinate-mini-note">编辑研判 · 非统计排名</span>
+              </div>
+            </aside>
+          </div>
+        </section>
+
+        <div class="county-main">
+          <section class="county-logic" aria-label="产业底盘到机会的判断链">
+            <div class="logic-block">
+              <div class="logic-label">${icon("factory")} 01 · 产业底盘</div>
+              <h2>${esc(county.title)}</h2>
+              <p>${esc(county.baseline)}</p>
+            </div>
+            <div class="logic-block">
+              <div class="logic-label">${icon("target")} 02 · 结构矛盾</div>
+              <h2>为什么这里会长出服务机会</h2>
+              <p>${esc(county.contradiction)}</p>
+            </div>
+          </section>
+
+          <section class="county-section" id="county-opportunities" aria-labelledby="countyOppTitle">
+            <div class="county-section-head">
+              <div>
+                <span class="eyebrow">SERVICE OPPORTUNITIES</span>
+                <h2 id="countyOppTitle">${esc(county.shortName)}的 3 个可验证服务机会</h2>
+              </div>
+              <p>每一项都拆到付费方、首单产品、收益模型、壁垒与 90 天验证动作。优先级为编辑研判，不是市场定论。</p>
+            </div>
+            <div class="opp-list">
+              ${county.opportunities.map((opp, index) => {
+                const track = trackMap[opp.track];
+                return `
+                  <article class="opp-card" id="opp-${esc(opp.id)}" style="--track-color:${track.color};--track-soft:${track.soft}">
+                    <div class="opp-rail">
+                      <span class="opp-rail-no">${String(index + 1).padStart(2, "0")}</span>
+                      <span class="opp-rail-line"></span>
+                      <span class="opp-rail-track">${icon(track.icon)}</span>
+                    </div>
+                    <div class="opp-body">
+                      <div class="opp-top">
+                        <div class="opp-tags">
+                          ${trackTag(opp.track)}
+                          <span class="priority-tag"><b>${esc(opp.priority)}</b>${esc(priorityLabel(opp.priority))}</span>
+                        </div>
+                        <span class="opp-top-note">${esc(DATA.priorities[opp.priority].desc)}</span>
+                      </div>
+                      <h3>${esc(opp.name)}</h3>
+                      <p class="opp-headline">${esc(opp.headline)}</p>
+                      <p class="opp-why">${esc(opp.why)}</p>
+                      <dl class="opp-spec-grid">
+                        <div class="opp-spec"><dt>谁会付费 · PAYER</dt><dd>${esc(opp.payer)}</dd></div>
+                        <div class="opp-spec"><dt>首单产品 · OFFER</dt><dd>${esc(opp.offer)}</dd></div>
+                        <div class="opp-spec"><dt>收益模型 · MODEL</dt><dd>${esc(opp.model)}</dd></div>
+                        <div class="opp-spec"><dt>壁垒 · MOAT</dt><dd>${esc(opp.moat)}</dd></div>
+                      </dl>
+                      <div class="opp-validation">
+                        <div class="validation-item">${icon("clock")}<div><strong>90 天验证动作</strong><p>${esc(opp.validation)}</p></div></div>
+                        <div class="validation-item">${icon("bars")}<div><strong>关键验证指标</strong><p>${esc(opp.kpi)}</p></div></div>
+                      </div>
+                    </div>
+                  </article>`;
+              }).join("")}
+            </div>
+          </section>
+
+          <section class="county-section" aria-labelledby="roadmapTitle">
+            <div class="county-section-head">
+              <div>
+                <span class="eyebrow">FROM FIRST ORDER TO NETWORK</span>
+                <h2 id="roadmapTitle">落地路线：先拿首单，再做标准品，最后跨县复制</h2>
+              </div>
+              <p>对高壁垒赛道，第一阶段可以更慢；对平台型赛道，首单与续费验证必须先于重资产投入。</p>
+            </div>
+            <div class="roadmap-grid">
+              ${county.roadmap.map((step, index) => `
+                <article class="roadmap-step" style="--step-i:${index}">
+                  <div class="roadmap-period">${esc(step.period)}</div>
+                  <h3>${esc(step.title)}</h3>
+                  <p>${esc(step.text)}</p>
+                </article>`).join("")}
+            </div>
+          </section>
+
+          <section class="county-section" aria-labelledby="riskTitle">
+            <div class="county-section-head">
+              <div>
+                <span class="eyebrow">RISKS & PRECONDITIONS</span>
+                <h2 id="riskTitle">两个先决问题，决定机会能否变成生意</h2>
+              </div>
+            </div>
+            <div class="risk-grid">
+              ${county.risks.map((risk, index) => `
+                <div class="risk-item">${icon("alert")}<div><strong>前置校验 0${index + 1}</strong><p>${esc(risk)}</p></div></div>`).join("")}
+            </div>
+          </section>
+
+          <section class="related-section" aria-labelledby="relatedTitle">
+            <div class="county-section-head">
+              <div>
+                <span class="eyebrow">CONTINUE EXPLORING</span>
+                <h2 id="relatedTitle">相邻机会：从单县能力到跨县网络</h2>
+              </div>
+              <p>相邻区县不是简单推荐，而是共享客户、标准品、专家或交付网络的潜在复制对象。</p>
+            </div>
+            <div class="related-grid">
+              ${related.map(({ county: item, reason }) => {
+                const relGroup = groupMap[item.group];
+                return `
+                  <a class="related-card" href="#/county/${item.id}" style="--related-color:${relGroup.color};--related-ink:${relGroup.ink}">
+                    <div class="related-card-top"><span class="related-card-code">${esc(item.code)}</span>${icon("arrowUpRight")}</div>
+                    <strong>${esc(item.name)}</strong>
+                    <span>${esc(item.title)}</span>
+                    <p>${esc(reason)}</p>
+                  </a>`;
+              }).join("")}
+            </div>
+            <div class="county-source-bar">${icon("info")}<span><strong>${esc(county.name)}资料口径：</strong>${county.signals.some((signal) => signal.kind === "material") ? "量化数字与政策方向来自委托材料，属于“材料口径”或“规划目标”，未独立核验原文。" : "产业方向为研究初筛，不列未经核验的企业数量、营收等统计数字。"} 服务机会、坐标、优先级、90 天动作与风险均为编辑研判，落地前需完成企业访谈、公开文件核验与合规评估。</span></div>
+          </section>
+        </div>
+      </div>`;
+  }
+
+  function renderCounty(countyId) {
+    const county = countyMap.get(countyId);
+    if (!county) {
+      location.hash = "#/";
+      return;
+    }
+    state.route = "county";
+    document.title = `${county.name}｜${county.title}｜赣州制造服务机会图谱`;
+    setActiveNav("counties");
+    app.innerHTML = countyTemplate(county);
+    hydrateStaticIcons(app);
+    syncCompareUI();
+    window.scrollTo({ top: 0, behavior: "auto" });
+    if (state.pendingOpp) {
+      const oppId = state.pendingOpp;
+      state.pendingOpp = null;
+      window.setTimeout(() => {
+        const target = document.getElementById(`opp-${oppId}`);
+        if (target) {
+          target.scrollIntoView({ behavior: "smooth", block: "center" });
+          target.classList.add("is-highlighted");
+          window.setTimeout(() => target.classList.remove("is-highlighted"), 2300);
+        }
+      }, 80);
+    }
+  }
+
+  /* -----------------------------------------------------------------------
+   * SEARCH
+   * --------------------------------------------------------------------- */
+
+  const searchEntries = buildSearchIndex();
+
+  function buildSearchIndex() {
+    const featuredCounties = new Set(["nankang", "longnan", "xinfeng", "ganxian", "zhanggong", "dayu", "shicheng"]);
+    const featuredOpps = new Set(["nk-01", "ln-01", "gx-01", "zg-01", "yd-01"]);
+    const entries = [];
+    DATA.counties.forEach((county) => {
+      const group = groupMap[county.group];
+      entries.push({
+        type: "区县",
+        typeKey: "county",
+        title: county.name,
+        subtitle: `${county.title} · ${county.tagline}`,
+        meta: group.short,
+        color: group.color,
+        soft: group.soft,
+        icon: "factory",
+        target: `#/county/${county.id}`,
+        featured: featuredCounties.has(county.id),
+        haystack: [county.name, county.shortName, county.code, county.title, county.role, county.tagline, county.baseline, county.contradiction, ...county.industries, group.name, ...county.opportunities.flatMap((opp) => [opp.name, opp.why, opp.payer, opp.offer])].join(" ").toLowerCase()
+      });
+      entries.push({
+        type: "产业方向",
+        typeKey: "industry",
+        title: `${county.title}`,
+        subtitle: `${county.name} · ${county.industries.join(" / ")}`,
+        meta: "进入区县图谱",
+        color: group.color,
+        soft: group.soft,
+        icon: "layers",
+        target: `#/county/${county.id}`,
+        featured: false,
+        haystack: [county.name, county.title, ...county.industries, county.baseline].join(" ").toLowerCase()
+      });
+      county.opportunities.forEach((opp) => {
+        const track = trackMap[opp.track];
+        entries.push({
+          type: "服务机会",
+          typeKey: "opportunity",
+          title: opp.name,
+          subtitle: `${county.name} · ${opp.headline}`,
+          meta: `${track.short} · ${opp.priority}`,
+          color: track.color,
+          soft: track.soft,
+          icon: track.icon,
+          target: `#/county/${county.id}`,
+          oppId: opp.id,
+          featured: featuredOpps.has(opp.id),
+          haystack: [opp.name, opp.headline, opp.why, opp.payer, opp.offer, opp.model, opp.moat, county.name, county.title, track.name, priorityLabel(opp.priority), ...county.industries].join(" ").toLowerCase()
+        });
+      });
+    });
+    return entries;
+  }
+
+  function getSearchItems(query) {
+    const q = query.trim().toLowerCase();
+    if (!q) {
+      return searchEntries
+        .filter((entry) => entry.featured)
+        .sort((a, b) => {
+          const order = { county: 0, opportunity: 1, industry: 2 };
+          return order[a.typeKey] - order[b.typeKey];
+        })
+        .slice(0, 12);
+    }
+    const terms = q.split(/\s+/);
+    return searchEntries
+      .filter((entry) => terms.every((term) => entry.haystack.includes(term)))
+      .map((entry) => {
+        const title = entry.title.toLowerCase();
+        let score = 20;
+        if (title === q) score += 100;
+        else if (title.startsWith(q)) score += 70;
+        else if (title.includes(q)) score += 45;
+        if (entry.typeKey === "opportunity") score += 8;
+        if (entry.typeKey === "county") score += 5;
+        return { entry, score };
+      })
+      .sort((a, b) => b.score - a.score || a.entry.title.length - b.entry.title.length)
+      .slice(0, 18)
+      .map((item) => item.entry);
+  }
+
+  function renderSearchResults() {
+    if (!searchResults) return;
+    const items = getSearchItems(state.search.query);
+    state.search.items = items;
+    if (!items.length) {
+      searchResults.innerHTML = `<div class="search-empty">没有找到“${esc(state.search.query)}”。试试：PCB、共享设计、检测、中试、品牌、食品。</div>`;
+      return;
+    }
+    if (state.search.active >= items.length) state.search.active = 0;
+    const groups = state.search.query.trim()
+      ? [{ key: "result", label: `找到 ${items.length} 条结果` }]
+      : [
+          { key: "county", label: "区县入口" },
+          { key: "opportunity", label: "热门服务机会" }
+        ];
+    let indexCounter = 0;
+    searchResults.innerHTML = groups.map((group) => {
+      const groupItems = group.key === "result" ? items : items.filter((entry) => entry.typeKey === group.key);
+      if (!groupItems.length) return "";
+      return `<div class="search-group-label">${esc(group.label)}</div>${groupItems.map((entry) => {
+        const itemIndex = indexCounter++;
+        return `
+          <button class="search-result ${itemIndex === state.search.active ? "is-active" : ""}" type="button" data-search-index="${itemIndex}" style="--result-color:${entry.color};--result-soft:${entry.soft}">
+            <span class="search-result-icon">${icon(entry.icon)}</span>
+            <span class="search-result-main"><strong>${esc(entry.title)}</strong><small>${esc(entry.type)} · ${esc(entry.subtitle)}</small></span>
+            <span class="search-result-meta">${esc(entry.meta)}</span>
+          </button>`;
+      }).join("")}`;
+    }).join("");
+  }
+
+  function openSearch(prefill) {
+    if (!searchDialog || searchDialog.open) return;
+    closeMobileNav();
+    state.search.query = prefill || "";
+    state.search.active = 0;
+    globalSearch.value = state.search.query;
+    renderSearchResults();
+    searchDialog.showModal();
+    document.body.classList.add("dialog-open");
+    window.setTimeout(() => globalSearch.focus(), 20);
+  }
+
+  function closeDialog(dialog) {
+    if (dialog && dialog.open) dialog.close();
+  }
+
+  function openSearchEntry(index) {
+    const entry = state.search.items[index];
+    if (!entry) return;
+    closeDialog(searchDialog);
+    if (entry.oppId) state.pendingOpp = entry.oppId;
+    const targetHash = entry.target;
+    if (location.hash === targetHash) {
+      if (state.route === "county") {
+        renderCounty(targetHash.split("/").pop());
+      }
+    } else {
+      location.hash = targetHash;
+    }
+  }
+
+  /* -----------------------------------------------------------------------
+   * COMPARE
+   * --------------------------------------------------------------------- */
+
+  function toggleCompare(countyId) {
+    if (!countyMap.has(countyId)) return;
+    const index = state.compare.indexOf(countyId);
+    if (index >= 0) {
+      state.compare.splice(index, 1);
+      showToast(`已从对比中移除 ${countyMap.get(countyId).name}`);
+    } else {
+      if (state.compare.length >= 3) {
+        showToast("最多选择 3 个区县，请先移除一个");
+        return;
+      }
+      state.compare.push(countyId);
+      showToast(`已加入 ${countyMap.get(countyId).name}，可继续选择 ${2 - Math.max(0, state.compare.length - 1)} 个`);
+    }
+    saveCompare();
+    syncCompareUI();
+  }
+
+  function syncCompareUI() {
+    document.querySelectorAll("[data-compare-id]").forEach((button) => {
+      const id = button.dataset.compareId;
+      const selected = state.compare.includes(id);
+      button.classList.toggle("is-selected", selected);
+      button.setAttribute("aria-pressed", String(selected));
+      button.innerHTML = compareButtonInner(id);
+      if (state.route === "county") {
+        button.style.background = selected ? "var(--ink)" : "rgba(255,255,255,.6)";
+        button.style.color = selected ? "#fff" : "";
+      }
+    });
+    if (!compareDock) return;
+    const count = state.compare.length;
+    compareDock.hidden = count === 0 || document.body.classList.contains("dialog-open");
+    const countEl = document.getElementById("compareCount");
+    if (countEl) countEl.textContent = String(count);
+    const chips = document.getElementById("compareChips");
+    if (chips) {
+      chips.innerHTML = state.compare.map((id) => {
+        const county = countyMap.get(id);
+        return `<span class="compare-chip">${esc(county.name)}<button type="button" data-remove-compare="${county.id}" aria-label="移除${esc(county.name)}">${icon("x")}</button></span>`;
+      }).join("");
+    }
+    const openBtn = document.getElementById("openCompareBtn");
+    if (openBtn) {
+      openBtn.disabled = count < 2;
+      openBtn.innerHTML = `${count === 1 ? "再选 1 个" : "开始对比"} ${icon("arrowRight")}`;
+    }
+  }
+
+  function renderCompareTable() {
+    const body = document.getElementById("compareBody");
+    if (!body) return;
+    const counties = state.compare.map((id) => countyMap.get(id)).filter(Boolean);
+    if (counties.length < 2) return;
+    body.innerHTML = `
+      <table class="compare-table">
+        <thead>
+          <tr>
+            <th>对比维度</th>
+            ${counties.map((county) => {
+              const group = groupMap[county.group];
+              return `<th style="--col-color:${group.color};--col-ink:${group.ink}"><div class="compare-county-head"><strong>${esc(county.name)}</strong><span>${esc(county.title)}</span></div></th>`;
+            }).join("")}
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td>机会角色</td>${counties.map((county) => `<td><strong>${esc(county.role)}</strong><br>${esc(county.tagline)}</td>`).join("")}</tr>
+          <tr><td>所属分组</td>${counties.map((county) => `<td>${esc(groupMap[county.group].name)}</td>`).join("")}</tr>
+          <tr><td>结构矛盾</td>${counties.map((county) => `<td>${esc(county.contradiction)}</td>`).join("")}</tr>
+          <tr><td>机会坐标</td>${counties.map((county) => `<td><strong>复制潜力 ${county.coordinate.x} / 壁垒 ${county.coordinate.y}</strong><br>编辑研判，仅作相对比较</td>`).join("")}</tr>
+          <tr><td>3 个服务切口</td>${counties.map((county) => `
+            <td><ul class="compare-opp-list">${county.opportunities.map((opp) => `<li style="--track-color:${trackMap[opp.track].color}"><strong>${esc(opp.name)}</strong><span>${esc(trackMap[opp.track].short)} · ${esc(priorityLabel(opp.priority))} · ${esc(opp.model)}</span></li>`).join("")}</ul></td>`).join("")}</tr>
+          <tr><td>首个 90 天验证</td>${counties.map((county) => `<td>${esc(county.opportunities[0].validation)}</td>`).join("")}</tr>
+          <tr><td>首要前置校验</td>${counties.map((county) => `<td>${esc(county.risks[0])}</td>`).join("")}</tr>
+          <tr><td>数据口径</td>${counties.map((county) => `<td>${county.signals.some((signal) => signal.kind === "material") ? "含委托材料量化口径，未独立核验原文" : "产业方向初筛，不含未核验量化统计"}</td>`).join("")}</tr>
+        </tbody>
+      </table>`;
+  }
+
+  function openCompare() {
+    if (state.compare.length < 2 || !compareDialog) return;
+    renderCompareTable();
+    compareDialog.showModal();
+    document.body.classList.add("dialog-open");
+    compareDock.hidden = true;
+  }
+
+  /* -----------------------------------------------------------------------
+   * EVENTS & ROUTING
+   * --------------------------------------------------------------------- */
+
+  app.addEventListener("click", (event) => {
+    const homeSection = event.target.closest("[data-home-section]");
+    if (homeSection) {
+      event.preventDefault();
+      navigateHomeSection(homeSection.dataset.homeSection);
+      return;
+    }
+
+    const countyDot = event.target.closest(".coord-dot");
+    if (countyDot) {
+      location.hash = `#/county/${countyDot.dataset.county}`;
+      return;
+    }
+
+    const groupTab = event.target.closest(".group-tab");
+    if (groupTab) {
+      state.explorer.group = groupTab.dataset.group;
+      renderGroupTabs();
+      renderCountyExplorer();
+      return;
+    }
+
+    const homeTrack = event.target.closest("[data-home-track]");
+    if (homeTrack) {
+      state.explorer.track = homeTrack.dataset.homeTrack;
+      renderTrackFilters("trackFilters", "home");
+      renderCountyExplorer();
+      return;
+    }
+
+    const compareBtn = event.target.closest("[data-compare-id]");
+    if (compareBtn) {
+      event.preventDefault();
+      toggleCompare(compareBtn.dataset.compareId);
+      return;
+    }
+
+    const clearLocal = event.target.closest(".clear-local");
+    if (clearLocal) {
+      state.explorer.query = "";
+      renderCountyExplorer();
+      document.getElementById("localSearch")?.focus();
+      return;
+    }
+
+    if (event.target.closest("[data-reset-explorer]")) {
+      state.explorer = { group: "all", track: "all", query: "" };
+      renderGroupTabs();
+      renderTrackFilters("trackFilters", "home");
+      renderCountyExplorer();
+      return;
+    }
+
+    const matrixFilter = event.target.closest("[data-matrix-track]");
+    if (matrixFilter) {
+      state.matrix.track = matrixFilter.dataset.matrixTrack;
+      const visible = state.matrix.track === "all" ? DATA.matrix : DATA.matrix.filter((item) => item.track === state.matrix.track);
+      if (!visible.some((item) => item.id === state.matrix.selected) && visible.length) {
+        state.matrix.selected = visible.sort((a, b) => b.r - a.r)[0].id;
+      }
+      renderMatrix();
+      return;
+    }
+
+    const matrixStep = event.target.closest("[data-matrix-step]");
+    if (matrixStep) {
+      const visible = state.matrix.track === "all" ? DATA.matrix : DATA.matrix.filter((item) => item.track === state.matrix.track);
+      if (!visible.length) return;
+      const index = visible.findIndex((item) => item.id === state.matrix.selected);
+      const next = (index + Number(matrixStep.dataset.matrixStep) + visible.length) % visible.length;
+      selectMatrixItem(visible[next].id);
+      return;
+    }
+
+    const matrixItem = event.target.closest("[data-matrix-id]");
+    if (matrixItem) {
+      selectMatrixItem(matrixItem.dataset.matrixId);
+      return;
+    }
+  });
+
+  app.addEventListener("input", (event) => {
+    if (event.target.id === "localSearch") {
+      state.explorer.query = event.target.value;
+      renderCountyExplorer();
+    }
+  });
+
+  app.addEventListener("keydown", (event) => {
+    const countyDot = event.target.closest(".coord-dot");
+    if (countyDot && (event.key === "Enter" || event.key === " ")) {
+      event.preventDefault();
+      location.hash = `#/county/${countyDot.dataset.county}`;
+      return;
+    }
+    const matrixBubble = event.target.closest(".matrix-bubble");
+    if (matrixBubble && (event.key === "Enter" || event.key === " ")) {
+      event.preventDefault();
+      selectMatrixItem(matrixBubble.dataset.matrixId);
+    }
+  });
+
+  app.addEventListener("mouseover", (event) => {
+    const dot = event.target.closest(".coord-dot");
+    if (dot) showCoordinateTooltip(dot.dataset.county);
+  });
+
+  app.addEventListener("mouseout", (event) => {
+    const dot = event.target.closest(".coord-dot");
+    if (dot) hideCoordinateTooltip();
+  });
+
+  app.addEventListener("focusin", (event) => {
+    const dot = event.target.closest(".coord-dot");
+    if (dot) showCoordinateTooltip(dot.dataset.county);
+  });
+
+  app.addEventListener("focusout", (event) => {
+    const dot = event.target.closest(".coord-dot");
+    if (dot) hideCoordinateTooltip();
+  });
+
+  document.addEventListener("click", (event) => {
+    const openSearchBtn = event.target.closest("[data-open-search]");
+    if (openSearchBtn) {
+      event.preventDefault();
+      openSearch();
+      return;
+    }
+
+    const closeBtn = event.target.closest("[data-close-dialog]");
+    if (closeBtn) {
+      closeDialog(document.getElementById(closeBtn.dataset.closeDialog));
+      return;
+    }
+
+    const removeCompare = event.target.closest("[data-remove-compare]");
+    if (removeCompare) {
+      toggleCompare(removeCompare.dataset.removeCompare);
+      return;
+    }
+
+    if (event.target.closest("#clearCompareBtn")) {
+      state.compare = [];
+      saveCompare();
+      syncCompareUI();
+      return;
+    }
+
+    if (event.target.closest("#openCompareBtn")) {
+      openCompare();
+      return;
+    }
+  });
+
+  searchDialog.addEventListener("click", (event) => {
+    if (event.target === searchDialog) closeDialog(searchDialog);
+  });
+
+  compareDialog.addEventListener("click", (event) => {
+    if (event.target === compareDialog) closeDialog(compareDialog);
+  });
+
+  [searchDialog, compareDialog].forEach((dialog) => {
+    dialog.addEventListener("close", () => {
+      if (!searchDialog.open && !compareDialog.open) document.body.classList.remove("dialog-open");
+      syncCompareUI();
+    });
+  });
+
+  document.getElementById("searchHints")?.addEventListener("click", (event) => {
+    const termBtn = event.target.closest("[data-search-term]");
+    if (!termBtn) return;
+    globalSearch.value = termBtn.dataset.searchTerm;
+    state.search.query = termBtn.dataset.searchTerm;
+    state.search.active = 0;
+    renderSearchResults();
+    globalSearch.focus();
+  });
+
+  globalSearch?.addEventListener("input", () => {
+    state.search.query = globalSearch.value;
+    state.search.active = 0;
+    renderSearchResults();
+  });
+
+  globalSearch?.addEventListener("keydown", (event) => {
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      const length = state.search.items.length;
+      if (!length) return;
+      state.search.active = (state.search.active + (event.key === "ArrowDown" ? 1 : -1) + length) % length;
+      renderSearchResults();
+      searchResults.querySelector(".search-result.is-active")?.scrollIntoView({ block: "nearest" });
+    } else if (event.key === "Enter") {
+      event.preventDefault();
+      openSearchEntry(state.search.active);
+    }
+  });
+
+  searchResults?.addEventListener("click", (event) => {
+    const result = event.target.closest(".search-result");
+    if (!result) return;
+    openSearchEntry(Number(result.dataset.searchIndex));
+  });
+
+  document.addEventListener("keydown", (event) => {
+    const target = event.target;
+    const editing = target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable);
+    if ((event.key === "/" && !editing) || ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k")) {
+      event.preventDefault();
+      openSearch();
+    }
+    if (event.key === "Escape") {
+      closeMobileNav();
+      if (compareDialog.open) compareDialog.close();
+      if (searchDialog.open) searchDialog.close();
+    }
+  });
+
+  document.getElementById("mobileMenuBtn")?.addEventListener("click", () => {
+    const nav = document.getElementById("mobileNav");
+    const btn = document.getElementById("mobileMenuBtn");
+    if (!nav || !btn) return;
+    const willOpen = nav.hidden;
+    nav.hidden = !willOpen;
+    btn.setAttribute("aria-expanded", String(willOpen));
+  });
+
+  /* Header navigation links work both on home and from county detail pages. */
+  document.querySelectorAll(".main-nav a, .mobile-nav a").forEach((link) => {
+    const href = link.getAttribute("href") || "";
+    if (href.startsWith("#/") || href === "#") return;
+    const sectionId = href.slice(1);
+    link.addEventListener("click", (event) => {
+      event.preventDefault();
+      navigateHomeSection(sectionId);
+    });
+  });
+
+  window.addEventListener("hashchange", () => {
+    closeMobileNav();
+    const hash = location.hash;
+    if (hash.startsWith("#/county/")) {
+      const id = decodeURIComponent(hash.replace("#/county/", "").split("?")[0]);
+      renderCounty(id);
+    } else if (hash.startsWith("#/")) {
+      if (state.route !== "home") renderHome();
+      else window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  });
+
+  function boot() {
+    hydrateStaticIcons(document);
+    const initialHash = location.hash;
+    if (initialHash.startsWith("#/county/")) {
+      renderCounty(decodeURIComponent(initialHash.replace("#/county/", "").split("?")[0]));
+    } else {
+      renderHome();
+      if (initialHash && !initialHash.startsWith("#/")) {
+        const targetId = initialHash.slice(1);
+        window.setTimeout(() => scrollToId(targetId, "auto"), 50);
+      }
+    }
+    syncCompareUI();
+  }
+
+  boot();
+})();
