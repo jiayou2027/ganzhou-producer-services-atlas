@@ -86,6 +86,52 @@ for (const item of data.matrix) {
   assert.ok(item.x >= 0 && item.x <= 100 && item.y >= 0 && item.y <= 100, `Matrix item ${item.id} is out of range`);
 }
 
+const todoLabel = "TODO-待核实";
+const masterPath = path.join(siteDir, "data", "county-master.json");
+assert.ok(fs.existsSync(masterPath), "Missing canonical master: outputs/data/county-master.json");
+const master = JSON.parse(fs.readFileSync(masterPath, "utf8"));
+assert.equal(master.meta.singleSourceOfTruth, "outputs/data/county-master.json");
+assert.equal(master.meta.todoLabel, todoLabel);
+assert.equal(master.meta.disclaimer, "免责声明：仅供研究参考，以官方发布为准。");
+assert.ok(master.meta.updatedAt, "Master data must expose updatedAt");
+assert.ok(master.dataGovernance?.sources?.length >= 3, "Master data must register its sources");
+const sourceIds = new Set(master.dataGovernance.sources.map((source) => source.id));
+const categoryIds = ["rd", "testing", "logistics", "supplyChain", "finance", "software", "consulting", "hr", "brand", "green", "legal"];
+assert.deepEqual(master.serviceCategories.map((category) => category.id), categoryIds, "Service category taxonomy must contain the 11 approved categories");
+const categoryUsage = Object.fromEntries(categoryIds.map((id) => [id, 0]));
+const priorityUsage = { A: 0, B: 0, C: 0 };
+for (const county of master.counties) {
+  for (const field of ["leadIndustry", "characteristicIndustries", "parks", "representativeEntities", "keyMetrics", "sources", "narrativeEvidence"]) {
+    assert.ok(county[field] && (!Array.isArray(county[field]) || county[field].length > 0), `${county.id} is missing master field ${field}`);
+  }
+  assert.equal(county.parks[0].name, todoLabel, `${county.id} park name must remain TODO until verified`);
+  assert.ok(county.representativeEntities[0].verificationStatus === todoLabel, `${county.id} representative entities must retain TODO verification status`);
+  const metricIds = county.keyMetrics.map((metric) => metric.id);
+  assert.deepEqual(metricIds, ["gdp", "industrialAddedValue", "scale", "industrialStructure", "enterpriseCount", "parkCount"], `${county.id} key metric schema is incomplete`);
+  for (const metric of county.keyMetrics) {
+    assert.ok(sourceIds.has(metric.sourceId), `${county.id} / ${metric.id} references unknown source ${metric.sourceId}`);
+    assert.ok(metric.periodYear && metric.scope && metric.verificationStatus, `${county.id} / ${metric.id} needs periodYear, scope and verificationStatus`);
+    assert.equal(metric.verificationStatus, todoLabel, `${county.id} / ${metric.id} must remain TODO until an official source is attached`);
+    if (metric.value === null) assert.equal(metric.display, todoLabel, `${county.id} / ${metric.id} missing values must display TODO-待核实`);
+    else assert.ok(metric.sourceId === "supplied-material" && metric.note.includes(todoLabel), `${county.id} / ${metric.id} numeric value needs supplied-material trace and TODO clarification`);
+  }
+  assert.equal(county.narrativeEvidence.verificationStatus, todoLabel, `${county.id} narrative numbers need TODO status`);
+  for (const opportunity of county.opportunities) {
+    assert.ok(categoryUsage[opportunity.primaryServiceCategory] !== undefined, `${opportunity.id} is missing a valid primary service category`);
+    assert.ok(opportunity.serviceCategories.includes(opportunity.primaryServiceCategory), `${opportunity.id} primary category must be included in serviceCategories`);
+    assert.ok(opportunity.serviceCategories.length >= 1 && opportunity.serviceCategories.length <= 4, `${opportunity.id} should have 1–4 service categories`);
+    for (const category of opportunity.serviceCategories) {
+      assert.ok(categoryUsage[category] !== undefined, `${opportunity.id} references unknown service category ${category}`);
+      categoryUsage[category] += 1;
+    }
+    assert.ok(["A", "B", "C"].includes(opportunity.priority), `${opportunity.id} has invalid recalibrated priority`);
+    assert.ok(opportunity.priorityRationale, `${opportunity.id} needs priority rationale`);
+    priorityUsage[opportunity.priority] += 1;
+  }
+}
+for (const [category, count] of Object.entries(categoryUsage)) assert.ok(count > 0, `No opportunity is tagged with service category ${category}`);
+assert.ok(priorityUsage.A < priorityUsage.B && priorityUsage.A <= 20 && priorityUsage.C >= 10, `Priority distribution is not discriminating enough: ${JSON.stringify(priorityUsage)}`);
+
 const indexHtml = fs.readFileSync(path.join(siteDir, "index.html"), "utf8");
 for (const asset of ["styles.css", "data.js", "app.js"]) {
   assert.ok(indexHtml.includes(`./${asset}`), `index.html must reference ./${asset}`);
@@ -93,7 +139,13 @@ for (const asset of ["styles.css", "data.js", "app.js"]) {
 }
 assert.ok(!/<script[^>]+src=["']https?:/i.test(indexHtml), "The site must not depend on remote scripts");
 assert.ok(!/<link[^>]+href=["']https?:[^"']+\.css/i.test(indexHtml), "The site must not depend on remote stylesheets");
-
+for (const seoSignal of [
+  'rel="canonical"', 'property="og:title"', 'property="og:image"', 'name="twitter:card"',
+  'application/ld+json', 'name="data-updated"', 'id="globalDataDisclosure"'
+]) assert.ok(indexHtml.includes(seoSignal), `index.html is missing SEO/disclosure signal: ${seoSignal}`);
+for (const staticFile of ["robots.txt", "sitemap.xml", "assets/og-cover.png"]) {
+  assert.ok(fs.existsSync(path.join(siteDir, staticFile)), `Missing static SEO asset: ${staticFile}`);
+}
 const mapDataPath = path.join(siteDir, "data", "ganzhou-map-data.json");
 const mapGeoPath = path.join(siteDir, "data", "ganzhou-map.geojson");
 const echartsPath = path.join(siteDir, "vendor", "echarts.min.js");
@@ -103,6 +155,7 @@ for (const file of [mapDataPath, mapGeoPath, echartsPath]) {
 
 const mapData = JSON.parse(fs.readFileSync(mapDataPath, "utf8"));
 const mapGeo = JSON.parse(fs.readFileSync(mapGeoPath, "utf8"));
+assert.ok(mapData.meta.geojson?.projection?.includes("TODO-待核实") || !/GCJ-02/.test(mapData.meta.geojson?.projection || ""), "Map projection must not claim an unverified coordinate reference system");
 const echartsSource = fs.readFileSync(echartsPath, "utf8");
 assert.ok(echartsSource.length > 500_000, "ECharts bundle looks incomplete");
 assert.ok(echartsSource.includes("Apache Software Foundation"), "ECharts license header is missing");
@@ -164,7 +217,8 @@ for (const county of mapData.counties) {
   for (const metricKey of ["scale", "enterprise"]) {
     const metric = county.metrics[metricKey];
     assert.ok(metric && metric.label && metric.display && metric.status, `${county.id} has an incomplete ${metricKey} metric`);
-    if (metric.value === null) assert.equal(metric.status, "待补充", `${county.id} missing ${metricKey} must be marked 待补充`);
+    assert.equal(metric.verificationStatus, todoLabel, `${county.id} / ${metricKey} must carry TODO verification status`);
+    if (metric.value === null) assert.equal(metric.status, todoLabel, `${county.id} missing ${metricKey} must be marked TODO-待核实`);
   }
 }
 
@@ -241,6 +295,13 @@ const summary = {
     useCases: aiUseCaseCount,
     serviceOffers: aiOfferCount,
     policyQuotes: aiQuoteCount
+  },
+  masterData: {
+    sourceOfTruth: "outputs/data/county-master.json",
+    updatedAt: master.meta.updatedAt,
+    keyMetricsPerCounty: 6,
+    serviceCategories: categoryUsage,
+    priorityDistribution: priorityUsage
   },
   status: "ok"
 };

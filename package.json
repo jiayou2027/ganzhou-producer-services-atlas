@@ -4,9 +4,10 @@
   "private": true,
   "description": "赣州 20 个观察单元的制造业底盘与生产性服务机会图谱",
   "scripts": {
-    "sync:map": "node scripts/sync-map-fallbacks.mjs",
-    "sync:data": "node scripts/sync-map-fallbacks.mjs",
-    "validate": "node scripts/validate-data.mjs && node scripts/sync-map-fallbacks.mjs --check && node --check outputs/data.js && node --check outputs/app.js",
+    "sync:master": "node scripts/sync-data.mjs",
+    "sync:map": "node scripts/sync-data.mjs && node scripts/sync-map-fallbacks.mjs",
+    "sync:data": "node scripts/sync-data.mjs && node scripts/sync-map-fallbacks.mjs",
+    "validate": "node scripts/sync-data.mjs --check && node scripts/validate-data.mjs && node scripts/sync-map-fallbacks.mjs --check && node --check outputs/data.js && node --check outputs/app.js",
     "serve": "node scripts/serve.mjs"
   },
   "engines": {

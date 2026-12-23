@@ -15,6 +15,7 @@
   const countyMap = new Map(DATA.counties.map((county) => [county.id, county]));
   const groupMap = DATA.groups;
   const trackMap = DATA.tracks;
+  const serviceCategoryMap = new Map((DATA.serviceCategories || []).map((category) => [category.id, category]));
 
   const matrixOppMap = {
     m01: "nk-01", m02: "nk-02", m03: "nk-03",
@@ -50,7 +51,7 @@
       loading: false,
       loadPromise: null
     },
-    explorer: { group: "all", track: "all", query: "" },
+    explorer: { county: "all", group: "all", industry: "all", serviceCategory: "all", track: "all", query: "" },
     matrix: { track: "all", selected: "m07" },
     compare: loadCompare(),
     search: { query: "", active: 0, items: [] },
@@ -128,6 +129,33 @@
 
   function priorityLabel(priority) {
     return DATA.priorities[priority]?.label || "机会研判";
+  }
+
+  function serviceCategoryTag(categoryId, primary) {
+    const category = serviceCategoryMap.get(categoryId);
+    if (!category) return "";
+    const style = primary
+      ? `color:#fff;background:${category.color};border-color:${category.color}`
+      : `color:${category.color};background:${category.soft || "#f3f5ef"};border-color:${category.color}33`;
+    return `<span class="service-category-tag ${primary ? "is-primary" : ""}" style="${style}">${esc(category.name)}</span>`;
+  }
+
+  function syncGlobalDisclosure() {
+    const bar = document.getElementById("globalDataDisclosure");
+    const updatedAt = DATA.meta?.updatedAt || "TODO-待核实";
+    const disclaimer = DATA.meta?.disclaimer || "免责声明：仅供研究参考，以官方发布为准。";
+    if (bar) {
+      bar.innerHTML = `<div class="data-disclosure-inner">
+        <span><strong>数据更新时间</strong> ${esc(updatedAt)}</span>
+        <span><strong>数据来源</strong> 官方资料待逐条核验</span>
+        <span><strong>待核验标记</strong> ${esc(DATA.meta?.todoLabel || "TODO-待核实")}</span>
+        <span>${esc(disclaimer)}</span>
+      </div>`;
+    }
+    const footer = document.getElementById("footerMeta");
+    if (footer) {
+      footer.innerHTML = `<span>数据更新时间：${esc(updatedAt)}</span><span>${esc(DATA.meta?.todoLabel || "TODO-待核实")} · ${esc(disclaimer)}</span>`;
+    }
   }
 
   function loadCompare() {
@@ -350,6 +378,21 @@
             </div>
             <div class="track-filters" id="trackFilters" role="group" aria-label="按服务方向筛选"></div>
           </div>
+          <div class="explorer-structured-filters" aria-label="按区县、产业和生产性服务类型筛选">
+            <label><span>区县</span><select id="explorerCountyFilter" aria-label="按区县筛选">
+              <option value="all">全部 20 个观察单元</option>
+              ${DATA.counties.map((county) => `<option value="${county.id}" ${state.explorer.county === county.id ? "selected" : ""}>${esc(county.name)}</option>`).join("")}
+            </select></label>
+            <label><span>产业</span><select id="explorerIndustryFilter" aria-label="按产业筛选">
+              <option value="all">全部产业方向</option>
+              ${(DATA.industryFilters || []).map((industry) => `<option value="${industry.id}" ${state.explorer.industry === industry.id ? "selected" : ""}>${esc(industry.name)}</option>`).join("")}
+            </select></label>
+            <label><span>生产性服务类型</span><select id="explorerServiceFilter" aria-label="按生产性服务类型筛选">
+              <option value="all">全部 11 类服务</option>
+              ${(DATA.serviceCategories || []).map((category) => `<option value="${category.id}" ${state.explorer.serviceCategory === category.id ? "selected" : ""}>${esc(category.name)}</option>`).join("")}
+            </select></label>
+            <button class="text-btn explorer-reset-btn" type="button" data-reset-explorer>${icon("refresh")}重置全部筛选</button>
+          </div>
           <div class="explorer-result-meta">
             <span id="explorerCount"></span>
             <span>点击卡片进入独立图谱 · 可勾选最多 3 个区县横向对比</span>
@@ -569,17 +612,23 @@
   }
 
   function filteredCounties() {
-    const { group, track, query } = state.explorer;
+    const { county: countyId, group, industry, serviceCategory, track, query } = state.explorer;
     const q = query.trim().toLowerCase();
     return DATA.counties.filter((county) => {
+      if (countyId !== "all" && county.id !== countyId) return false;
       if (group !== "all" && county.group !== group) return false;
+      if (industry !== "all" && !(county.mapIndustryIds || []).includes(industry)) return false;
+      if (serviceCategory !== "all" && !county.opportunities.some((opp) => opp.serviceCategories?.includes(serviceCategory))) return false;
       if (track !== "all" && !county.opportunities.some((opp) => opp.track === track)) return false;
       if (!q) return true;
       const haystack = [
         county.name, county.shortName, county.title, county.role, county.tagline,
         county.baseline, county.contradiction, ...county.industries,
         ...county.signals.flatMap((signal) => [signal.value, signal.label, signal.note]),
-        ...county.opportunities.flatMap((opp) => [opp.name, opp.headline, opp.why, opp.payer, opp.offer, trackMap[opp.track].name])
+        ...county.opportunities.flatMap((opp) => [
+          opp.name, opp.headline, opp.why, opp.payer, opp.offer, trackMap[opp.track].name,
+          ...(opp.serviceCategories || []).map((id) => serviceCategoryMap.get(id)?.name || id)
+        ])
       ].join(" ").toLowerCase();
       return q.split(/\s+/).every((term) => haystack.includes(term));
     });
@@ -606,17 +655,20 @@
           </div>
           <div class="county-industry-line">${esc(county.title)}</div>
           <p class="county-tagline">${esc(county.tagline)}</p>
+          <div class="county-service-tags">
+            ${[...new Set(county.opportunities.map((opp) => opp.primaryServiceCategory))].map((categoryId) => serviceCategoryTag(categoryId, true)).join("")}
+          </div>
           <div class="county-signals">
             ${county.signals.slice(0, 2).map((signal) => `
               <div class="county-signal">
                 <strong>${esc(signal.value)}</strong>
-                <span>${esc(signal.label)} · ${kindLabel(signal.kind)}</span>
+                <span>${esc(signal.label)} · ${signal.kind === "direction" ? "方向初筛" : "TODO-待核实"}</span>
               </div>`).join("")}
           </div>
           <div class="county-card-opps">
             <div class="county-card-opps-label">核心服务机会</div>
             <ul>
-              ${county.opportunities.slice(0, 2).map((opp) => `<li><i style="--track-color:${trackMap[opp.track].color}"></i>${esc(opp.name)}</li>`).join("")}
+              ${county.opportunities.slice(0, 2).map((opp) => `<li><i style="--track-color:${trackMap[opp.track].color}"></i><span>${esc(opp.name)} <small>${esc(serviceCategoryMap.get(opp.primaryServiceCategory)?.short || "")}</small></span></li>`).join("")}
             </ul>
           </div>
         </div>
@@ -643,11 +695,21 @@
     });
     if (wrap) wrap.classList.toggle("has-value", Boolean(state.explorer.query));
     if (localInput && localInput.value !== state.explorer.query) localInput.value = state.explorer.query;
+    const setSelect = (id, value) => {
+      const select = document.getElementById(id);
+      if (select && select.value !== value) select.value = value;
+    };
+    setSelect("explorerCountyFilter", state.explorer.county);
+    setSelect("explorerIndustryFilter", state.explorer.industry);
+    setSelect("explorerServiceFilter", state.explorer.serviceCategory);
 
     const list = filteredCounties();
     const activeGroup = state.explorer.group === "all" ? null : groupMap[state.explorer.group];
     const filterParts = [];
+    if (state.explorer.county !== "all") filterParts.push(countyMap.get(state.explorer.county)?.name || state.explorer.county);
     if (activeGroup) filterParts.push(activeGroup.name);
+    if (state.explorer.industry !== "all") filterParts.push(DATA.industryFilters?.find((item) => item.id === state.explorer.industry)?.name || state.explorer.industry);
+    if (state.explorer.serviceCategory !== "all") filterParts.push(serviceCategoryMap.get(state.explorer.serviceCategory)?.name || state.explorer.serviceCategory);
     if (state.explorer.track !== "all") filterParts.push(trackMap[state.explorer.track].name);
     if (state.explorer.query.trim()) filterParts.push(`“${state.explorer.query.trim()}”`);
     count.innerHTML = `显示 <strong>${list.length}</strong> / ${DATA.counties.length} 个区县${filterParts.length ? ` · ${esc(filterParts.join(" × "))}` : " · 全部分组"}`;
@@ -657,7 +719,7 @@
         <div class="empty-state" style="grid-column:1/-1">
           ${icon("search")}
           <h3>没有找到匹配的区县或机会</h3>
-          <p>试试更短的关键词，或清空分组与服务方向筛选。</p>
+          <p>试试更短的关键词，或清空区县、产业、服务类型与分组筛选。</p>
           <button class="btn btn-dark btn-sm" type="button" data-reset-explorer>重置筛选</button>
         </div>`;
       return;
@@ -884,6 +946,35 @@
             </div>
           </section>
 
+          <section class="county-section county-evidence-section" aria-labelledby="countyEvidenceTitle">
+            <div class="county-section-head">
+              <div>
+                <span class="eyebrow">EVIDENCE & DATA CALIBER</span>
+                <h2 id="countyEvidenceTitle">关键数据与证据状态</h2>
+              </div>
+              <p>数字与官方口径尚未完成原文核验，统一保留 ${esc(DATA.meta.todoLabel || "TODO-待核实")}；不以编辑研判替代官方统计。</p>
+            </div>
+            <div class="county-metric-grid">
+              ${county.keyMetrics.map((metric) => `
+                <article class="county-metric-card ${metric.value === null ? "is-missing" : "is-present"}">
+                  <div class="county-metric-head"><span>${esc(metric.label)}</span><em>${esc(metric.verificationStatus)}</em></div>
+                  <strong>${esc(metric.display)}</strong>
+                  <dl>
+                    <div><dt>统计年份</dt><dd>${esc(metric.periodYear)}</dd></div>
+                    <div><dt>统计口径</dt><dd>${esc(metric.scope)}</dd></div>
+                    <div><dt>来源</dt><dd>${esc(metric.sourceTitle)}</dd></div>
+                  </dl>
+                  <p>${esc(metric.note)}</p>
+                </article>`).join("")}
+            </div>
+            <div class="county-evidence-extra">
+              <div><span>主导与特色产业</span><p>${esc(county.leadIndustry || county.title)} · ${(county.characteristicIndustries || county.industries).map(esc).join(" / ")}</p></div>
+              <div><span>特色产业园区</span><p class="is-todo">${esc(county.parks?.[0]?.name || DATA.meta.todoLabel || "TODO-待核实")}</p><small>${esc(county.parks?.[0]?.note || "待官方园区名录核验")}</small></div>
+              <div><span>代表企业 / 项目 / 平台</span><p class="${county.representativeEntities?.[0]?.name === (DATA.meta.todoLabel || "TODO-待核实") ? "is-todo" : ""}">${(county.representativeEntities || []).map((entity) => esc(entity.name)).join("、")}</p><small>${esc(county.representativeEntitiesNote || "")}</small></div>
+            </div>
+            <div class="county-evidence-foot">${icon("shield")}<span><strong>数据更新时间：</strong>${esc(DATA.meta.updatedAt)} · <strong>证据说明：</strong>${esc(county.narrativeEvidence?.note || "")} · ${esc(DATA.meta.disclaimer)}</span></div>
+          </section>
+
           <section class="county-section" id="county-opportunities" aria-labelledby="countyOppTitle">
             <div class="county-section-head">
               <div>
@@ -907,8 +998,9 @@
                         <div class="opp-tags">
                           ${trackTag(opp.track)}
                           <span class="priority-tag"><b>${esc(opp.priority)}</b>${esc(priorityLabel(opp.priority))}</span>
+                          ${(opp.serviceCategories || []).map((categoryId, categoryIndex) => serviceCategoryTag(categoryId, categoryIndex === 0)).join("")}
                         </div>
-                        <span class="opp-top-note">${esc(DATA.priorities[opp.priority].desc)}</span>
+                        <span class="opp-top-note">${esc(opp.priorityRationale || DATA.priorities[opp.priority].desc)}</span>
                       </div>
                       <h3>${esc(opp.name)}</h3>
                       <p class="opp-headline">${esc(opp.headline)}</p>
@@ -980,7 +1072,7 @@
                   </a>`;
               }).join("")}
             </div>
-            <div class="county-source-bar">${icon("info")}<span><strong>${esc(county.name)}资料口径：</strong>${county.signals.some((signal) => signal.kind === "material") ? "量化数字与政策方向来自委托材料，属于“材料口径”或“规划目标”，未独立核验原文。" : "产业方向为研究初筛，不列未经核验的企业数量、营收等统计数字。"} 服务机会、坐标、优先级、90 天动作与风险均为编辑研判，落地前需完成企业访谈、公开文件核验与合规评估。</span></div>
+            <div class="county-source-bar">${icon("info")}<span><strong>${esc(county.name)}资料口径：</strong>数据更新时间 ${esc(DATA.meta.updatedAt)}。产业方向与部分量化数字来自委托材料，年份、原文与统计口径统一标记 ${esc(DATA.meta.todoLabel)}；服务机会、优先级、90 天动作与风险为编辑研判。${esc(DATA.meta.disclaimer)}</span></div>
           </section>
         </div>
       </div>`;
@@ -1059,14 +1151,14 @@
           typeKey: "opportunity",
           title: opp.name,
           subtitle: `${county.name} · ${opp.headline}`,
-          meta: `${track.short} · ${opp.priority}`,
+          meta: `${serviceCategoryMap.get(opp.primaryServiceCategory)?.short || track.short} · ${opp.priority}`,
           color: track.color,
           soft: track.soft,
           icon: track.icon,
           target: `#/county/${county.id}`,
           oppId: opp.id,
           featured: featuredOpps.has(opp.id),
-          haystack: [opp.name, opp.headline, opp.why, opp.payer, opp.offer, opp.model, opp.moat, county.name, county.title, track.name, priorityLabel(opp.priority), ...county.industries].join(" ").toLowerCase()
+          haystack: [opp.name, opp.headline, opp.why, opp.payer, opp.offer, opp.model, opp.moat, county.name, county.title, track.name, priorityLabel(opp.priority), ...(opp.serviceCategories || []).map((id) => serviceCategoryMap.get(id)?.name || id), ...county.industries].join(" ").toLowerCase()
         });
       });
     });
@@ -1223,6 +1315,7 @@
     const counties = state.compare.map((id) => countyMap.get(id)).filter(Boolean);
     if (counties.length < 2) return;
     body.innerHTML = `
+      <div class="compare-mobile-hint">${icon("arrowRight")}左右滑动查看完整对比表</div>
       <table class="compare-table">
         <thead>
           <tr>
@@ -1236,13 +1329,27 @@
         <tbody>
           <tr><td>机会角色</td>${counties.map((county) => `<td><strong>${esc(county.role)}</strong><br>${esc(county.tagline)}</td>`).join("")}</tr>
           <tr><td>所属分组</td>${counties.map((county) => `<td>${esc(groupMap[county.group].name)}</td>`).join("")}</tr>
+          <tr><td>关键数据状态</td>${counties.map((county) => {
+            const scale = county.keyMetrics?.find((metric) => metric.id === "scale");
+            const enterprise = county.keyMetrics?.find((metric) => metric.id === "enterpriseCount");
+            return `<td><strong>${esc(scale?.label || "产业规模")}：${esc(scale?.display || "TODO-待核实")}</strong><br>${esc(enterprise?.label || "企业数量")}：${esc(enterprise?.display || "TODO-待核实")}<br><span class="compare-todo">${esc(DATA.meta.todoLabel)}</span></td>`;
+          }).join("")}</tr>
           <tr><td>结构矛盾</td>${counties.map((county) => `<td>${esc(county.contradiction)}</td>`).join("")}</tr>
           <tr><td>机会坐标</td>${counties.map((county) => `<td><strong>复制潜力 ${county.coordinate.x} / 壁垒 ${county.coordinate.y}</strong><br>编辑研判，仅作相对比较</td>`).join("")}</tr>
+          <tr><td>服务类型覆盖</td>${counties.map((county) => {
+            const ids = [...new Set(county.opportunities.flatMap((opp) => opp.serviceCategories || []))];
+            return `<td><div class="compare-category-tags">${ids.map((id) => serviceCategoryTag(id, county.opportunities.some((opp) => opp.primaryServiceCategory === id))).join("")}</div></td>`;
+          }).join("")}</tr>
+          <tr><td>优先级组合</td>${counties.map((county) => {
+            const counts = { A: 0, B: 0, C: 0 };
+            county.opportunities.forEach((opp) => { counts[opp.priority] += 1; });
+            return `<td><div class="compare-priority-row">${["A", "B", "C"].map((level) => `<span class="priority-pill priority-${level.toLowerCase()}">${level} ${counts[level]}</span>`).join("")}</div><small>A 优先验证 · B 联合验证 · C 前瞻占位</small></td>`;
+          }).join("")}</tr>
           <tr><td>3 个服务切口</td>${counties.map((county) => `
-            <td><ul class="compare-opp-list">${county.opportunities.map((opp) => `<li style="--track-color:${trackMap[opp.track].color}"><strong>${esc(opp.name)}</strong><span>${esc(trackMap[opp.track].short)} · ${esc(priorityLabel(opp.priority))} · ${esc(opp.model)}</span></li>`).join("")}</ul></td>`).join("")}</tr>
+            <td><ul class="compare-opp-list">${county.opportunities.map((opp) => `<li style="--track-color:${trackMap[opp.track].color}"><strong>${esc(opp.name)}</strong><span>${esc(serviceCategoryMap.get(opp.primaryServiceCategory)?.name || "")} · ${esc(priorityLabel(opp.priority))} · ${esc(opp.model)}</span></li>`).join("")}</ul></td>`).join("")}</tr>
           <tr><td>首个 90 天验证</td>${counties.map((county) => `<td>${esc(county.opportunities[0].validation)}</td>`).join("")}</tr>
           <tr><td>首要前置校验</td>${counties.map((county) => `<td>${esc(county.risks[0])}</td>`).join("")}</tr>
-          <tr><td>数据口径</td>${counties.map((county) => `<td>${county.signals.some((signal) => signal.kind === "material") ? "含委托材料量化口径，未独立核验原文" : "产业方向初筛，不含未核验量化统计"}</td>`).join("")}</tr>
+          <tr><td>数据口径</td>${counties.map((county) => `<td>数据更新时间 ${esc(DATA.meta.updatedAt)}。量化数字与产业方向来自委托材料或初筛，年份、原文、口径统一 ${esc(DATA.meta.todoLabel)}；服务机会与优先级为编辑研判。</td>`).join("")}</tr>
         </tbody>
       </table>`;
   }
@@ -1424,6 +1531,10 @@
                   ${data.clusterGroups.map((group) => `<span><i style="background:${group.color}"></i>${esc(group.name)}</span>`).join("")}
                 </div>
                 <p><strong>点标记：</strong>蓉江新区、赣州经开区不在标准 18 区县 GeoJSON 中，以示意点位叠加，不编造边界。</p>
+                <div class="map-keyboard-index" aria-label="键盘快速选择区县">
+                  <span>键盘快速选择</span>
+                  <div>${data.counties.map((county) => `<button type="button" data-map-county="${county.id}" style="--county-dot:${mapFilterById(county.group)?.color || "#15877a"}"><i></i>${esc(county.shortName)}</button>`).join("")}</div>
+                </div>
               </div>
             </section>
 
@@ -1447,7 +1558,7 @@
             </article>
             <article class="map-chart-card">
               <div class="map-chart-card-head">
-                <div><h2 id="comparisonChartTitle">企业数量 / 营收对比</h2><p id="comparisonChartNote">仅展示材料口径数据</p></div>
+                <div><h2 id="comparisonChartTitle">规模指标（异口径） / 企业数量</h2><p id="comparisonChartNote">待核验材料数据仅作线索，不作同口径排名</p></div>
                 <div class="map-metric-switch" role="group" aria-label="对比指标切换">
                   <button type="button" data-map-metric="scale">规模指标</button>
                   <button type="button" data-map-metric="enterprise">企业数量</button>
@@ -1459,7 +1570,7 @@
 
           <div class="map-data-note">
             ${icon("info")}
-            <p><strong>数据口径：</strong>${esc(meta.dataPolicy)} 标准边界来源：DataV GeoAtlas 政务边界数据；正式发布或测绘用途请以自然资源主管部门标准地图为准。</p>
+            <p><strong>数据更新时间：</strong>${esc(meta.updated || DATA.meta.updatedAt)} · <strong>数据口径：</strong>${esc(meta.dataPolicy)} 标准边界来源：DataV GeoAtlas 政务边界数据，坐标参考系 ${esc(meta.geojson?.projection || "TODO-待核实")}；正式发布或测绘用途请以自然资源主管部门标准地图为准。${esc(meta.disclaimer || DATA.meta.disclaimer)}</p>
           </div>
         </div>
       </div>`;
@@ -1556,7 +1667,7 @@
       <div class="map-tip">
         <div class="map-tip-top"><strong>${esc(county.name)}</strong><span>${isPoint ? "功能区点位" : "标准行政边界"}</span></div>
         <div class="map-tip-industry"><i style="background:${cluster?.color || "#15877a"}"></i>${esc(county.groupName)} · ${esc(county.leadIndustry)}</div>
-        <div class="map-tip-metric"><b>${esc(scale.display)}</b><span>${esc(scale.label)} · ${esc(scale.status)}</span></div>
+        <div class="map-tip-metric"><b>${esc(scale.display)}</b><span>${esc(scale.label)} · ${esc(scale.periodYear || "TODO-待核实")} · ${esc(scale.verificationStatus || "TODO-待核实")}</span></div>
         <div class="map-tip-sub">${esc(county.role)} · ${county.serviceOpportunities.length} 个服务机会</div>
         <div class="map-tip-hint">点击钻取区县产业与服务机会 →</div>
       </div>`;
@@ -1597,9 +1708,9 @@
           <section class="panel-section panel-section--compact">
             <h3>数据透明度</h3>
             <div class="panel-data-tags">
-              <span class="kind-tag material">材料口径 4 项规模</span>
-              <span class="kind-tag target">规划目标 1 项</span>
-              <span class="kind-tag direction">待补充 · 不估算</span>
+              <span class="kind-tag material">材料规模 4 项 · TODO-待核实</span>
+              <span class="kind-tag target">规划目标 1 项 · TODO-待核实</span>
+              <span class="kind-tag direction">其余指标 TODO-待核实</span>
               <span class="map-sample-tag">产业结构示例</span>
             </div>
           </section>
@@ -1618,8 +1729,8 @@
         <div class="panel-lead-industry"><i></i>${esc(county.leadIndustry)}<span>${esc(county.role)}</span></div>
         <p class="panel-summary panel-summary--lead">${esc(county.summary)}</p>
         <div class="panel-metric-grid">
-          <div><strong>${esc(scale.display)}</strong><span>${esc(scale.label)}</span><em>${esc(scale.status)}${scale.value !== null ? ` · ${esc(scale.note)}` : ""}</em></div>
-          <div><strong>${esc(enterprise.display)}</strong><span>${esc(enterprise.label)}</span><em>${esc(enterprise.status)}${enterprise.value !== null ? ` · ${esc(enterprise.note)}` : ""}</em></div>
+          <div><strong>${esc(scale.display)}</strong><span>${esc(scale.label)}</span><em>${esc(scale.periodYear || "TODO-待核实")} · ${esc(scale.verificationStatus || "TODO-待核实")}</em></div>
+          <div><strong>${esc(enterprise.display)}</strong><span>${esc(enterprise.label)}</span><em>${esc(enterprise.periodYear || "TODO-待核实")} · ${esc(enterprise.verificationStatus || "TODO-待核实")}</em></div>
           <div><strong>3<small>项</small></strong><span>生产性服务机会</span><em>含付费方、首单产品与 90 天验证</em></div>
           <div><strong>${isPoint ? "点位" : "边界"}</strong><span>${isPoint ? "示意位置，待官方核准" : "标准 GeoJSON 行政区县"}</span><em>${esc(county.coordinateNote)}</em></div>
         </div>
@@ -2086,6 +2197,7 @@
     const priorityTitle = document.getElementById("priorityChartTitle");
     const priorityNote = document.getElementById("priorityChartNote");
     const priorityBadge = document.getElementById("priorityChartBadge");
+    const comparisonTitle = document.getElementById("comparisonChartTitle");
     const comparisonNote = document.getElementById("comparisonChartNote");
     if (structureTitle) structureTitle.textContent = county ? "产业结构图" : filter ? "筛选范围产业结构" : "全市产业覆盖结构";
     if (structureNote) structureNote.textContent = county ? "示例权重 · 非官方产值占比，待替换" : `区县次覆盖 · ${filter ? `${filter.name}范围` : "20 个观察单元"}`;
@@ -2096,11 +2208,16 @@
     if (priorityTitle) priorityTitle.textContent = county ? "3 个机会相对优先级" : filter ? "筛选范围机会优先级" : "全市服务机会优先级";
     if (priorityNote) priorityNote.textContent = county ? "A=3 / B=2 / C=1 · 编辑研判" : `机会数 · ${filter ? `${filter.name}范围` : "60 项机会"} · 编辑研判`;
     if (priorityBadge) priorityBadge.textContent = county ? county.shortName : filter ? filter.short || filter.name : "全市";
+    if (comparisonTitle) {
+      comparisonTitle.textContent = state.map.metricMode === "scale"
+        ? (county ? "同集群规模指标（异口径）" : "规模指标（异口径，不作排名）")
+        : (county ? "同集群企业数量对比" : "企业数量对比（不同统计范围）");
+    }
     if (comparisonNote) {
       const modeLabel = state.map.metricMode === "scale" ? "规模指标" : "企业数量";
       comparisonNote.textContent = county
-        ? `${county.shortName} vs ${filter?.name || county.leadIndustry} · ${modeLabel}`
-        : `${filter ? `${filter.name} · ` : "全市 · "}${modeLabel} · 仅材料口径`;
+        ? `${county.shortName} vs ${filter?.name || county.leadIndustry} · ${modeLabel} · TODO-待核实`
+        : `${filter ? `${filter.name} · ` : "全市 · "}${modeLabel} · 来源年份口径均为 TODO-待核实`;
     }
     document.querySelectorAll("[data-map-metric]").forEach((button) => {
       const active = button.dataset.mapMetric === state.map.metricMode;
@@ -2329,7 +2446,7 @@
                 <div><strong>${page.offers.items.length}</strong><span>服务商产品机会</span></div>
                 <div><strong>${page.policy.quotes.length}</strong><span>政策引述</span></div>
               </div>
-              <p>${icon("shield")}${esc(data.meta.status)} · 场景待访谈核验 · 不收编造案例</p>
+              <p>${icon("shield")}${esc(data.meta.status)} · 场景待访谈核验 · TODO-待核实 · 不收编造案例</p>
             </aside>
           </div>
         </section>
@@ -2437,7 +2554,7 @@
                 <span class="eyebrow">POLICY → BUSINESS</span>
                 <h3>落到生意上</h3>
                 ${page.policy.translations.map((item) => `<div class="ai-translation"><strong>${esc(item.title)}</strong><p>${esc(item.desc)}</p></div>`).join("")}
-                <div class="ai-policy-boundary">${icon("alert")}<p><strong>引文边界</strong>${esc(page.policy.boundary)}</p></div>
+                <div class="ai-policy-boundary">${icon("alert")}<p><strong>引文边界 · TODO-待核实</strong>${esc(page.policy.boundary)}</p></div>
               </aside>
             </div>
             <div class="ai-inline-note">${icon("file")}<span>${esc(data.meta.policyPolicy)}</span></div>
@@ -2447,7 +2564,7 @@
             <a href="#/ai/${previous.id}"><span>上一页 · ${esc(previous.index)}</span><strong>${esc(previous.navTitle)}</strong></a>
             <a href="#/ai/${next.id}" class="is-next"><span>下一页 · ${esc(next.index)}</span><strong>${esc(next.navTitle)}</strong>${icon("arrowRight")}</a>
           </nav>
-          <div class="ai-source-note">${icon("info")}<span><strong>数据更新：</strong>${esc(data.meta.updated)} · 四块内容分别来自 <code>what</code>、<code>where</code>、<code>offers</code>、<code>policy</code>，可在 <code>outputs/data/ai-services-data.json</code> 独立替换。${esc(data.meta.sourceBoundary)}</span></div>
+          <div class="ai-source-note">${icon("info")}<span><strong>数据更新时间：</strong>${esc(data.meta.updated)} · <strong>TODO-待核实：</strong>场景是否落地、企业名称、平台现状与政策原文均待核验。四块内容分别来自 <code>what</code>、<code>where</code>、<code>offers</code>、<code>policy</code>，可在 <code>outputs/data/ai-services-data.json</code> 独立替换。${esc(data.meta.sourceBoundary)} ${esc(DATA.meta.disclaimer)}</span></div>
         </div>
       </div>`;
   }
@@ -2587,7 +2704,7 @@
     }
 
     if (event.target.closest("[data-reset-explorer]")) {
-      state.explorer = { group: "all", track: "all", query: "" };
+      state.explorer = { county: "all", group: "all", industry: "all", serviceCategory: "all", track: "all", query: "" };
       renderGroupTabs();
       renderTrackFilters("trackFilters", "home");
       renderCountyExplorer();
@@ -2627,6 +2744,18 @@
       state.explorer.query = event.target.value;
       renderCountyExplorer();
     }
+  });
+
+  app.addEventListener("change", (event) => {
+    const bindings = {
+      explorerCountyFilter: "county",
+      explorerIndustryFilter: "industry",
+      explorerServiceFilter: "serviceCategory"
+    };
+    const key = bindings[event.target.id];
+    if (!key) return;
+    state.explorer[key] = event.target.value;
+    renderCountyExplorer();
   });
 
   app.addEventListener("keydown", (event) => {
@@ -2814,6 +2943,7 @@
 
   function boot() {
     hydrateStaticIcons(document);
+    syncGlobalDisclosure();
     const initialHash = location.hash;
     if (initialHash === "#/ai" || initialHash.startsWith("#/ai/")) {
       renderAiPage(aiRouteIdFromHash(initialHash));

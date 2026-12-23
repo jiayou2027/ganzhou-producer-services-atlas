@@ -7,6 +7,7 @@ This repository publishes a static, offline-capable industrial research atlas fo
 ## Ground Rules
 
 - Keep the site dependency-free: plain HTML, CSS, and JavaScript. Do not add a framework or build step unless the task explicitly requires it.
+- `outputs/data/county-master.json` is the single source of truth for county facts, metrics, evidence, parks, entities, opportunities, service categories, and priorities. Generate `outputs/data.js` and `outputs/data/ganzhou-map-data.json` with `npm run sync:data`; never hand-edit generated outputs.
 - Treat `outputs/index.html`, `outputs/styles.css`, `outputs/data.js`, and `outputs/app.js` as the production site.
 - Preserve hash routing (`#/county/<id>`) so the site works on GitHub Pages and from the local filesystem.
 - The investor map “赣南地图” lives at `#/map` and `#/map/<county-id>`; preserve its four-cluster coloring, ECharts + GeoJSON linkage, and breadcrumb reset.
@@ -19,6 +20,8 @@ This repository publishes a static, offline-capable industrial research atlas fo
   - `方向初筛`: directional industry screening, with no unverified numeric claims.
   - `编辑研判`: service opportunities, coordinates, priorities, and validation steps.
 - Do not invent enterprise counts, revenue, policy targets, or source citations. If new facts are added, include a verifiable source and access date.
+- Every numeric key metric must carry `sourceId`, `sourceTitle`, `periodYear`, `scope`, and `verificationStatus`; unverified facts use the literal `TODO-待核实`.
+- Opportunities must carry `serviceCategories`, `primaryServiceCategory`, `priority`, and `priorityRationale`. Keep the 11-category taxonomy synchronized with `master.serviceCategories`.
 - Keep the 20-unit convention explicit: 18 administrative counties/districts plus Ganzhou Economic and Technological Development Zone and Rongjiang New Area.
 - Preserve responsive behavior at desktop and mobile widths and keep interactive controls keyboard accessible.
 
