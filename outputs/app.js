@@ -144,17 +144,20 @@
     const bar = document.getElementById("globalDataDisclosure");
     const updatedAt = DATA.meta?.updatedAt || "TODO-待核实";
     const disclaimer = DATA.meta?.disclaimer || "免责声明：仅供研究参考，以官方发布为准。";
+    const metricSlots = DATA.counties.flatMap((county) => county.keyMetrics || []);
+    const verifiedSlots = metricSlots.filter((metric) => metric.verificationStatus === "已核验（官方公开资料）").length;
+    const todoSlots = metricSlots.length - verifiedSlots;
     if (bar) {
       bar.innerHTML = `<div class="data-disclosure-inner">
         <span><strong>数据更新时间</strong> ${esc(updatedAt)}</span>
-        <span><strong>数据来源</strong> 官方资料待逐条核验</span>
-        <span><strong>待核验标记</strong> ${esc(DATA.meta?.todoLabel || "TODO-待核实")}</span>
+        <span><strong>官方来源核验</strong> 关键指标 ${verifiedSlots} / ${metricSlots.length} 项</span>
+        <span><strong>TODO-待核实</strong> 剩余 ${todoSlots} 项</span>
         <span>${esc(disclaimer)}</span>
       </div>`;
     }
     const footer = document.getElementById("footerMeta");
     if (footer) {
-      footer.innerHTML = `<span>数据更新时间：${esc(updatedAt)}</span><span>${esc(DATA.meta?.todoLabel || "TODO-待核实")} · ${esc(disclaimer)}</span>`;
+      footer.innerHTML = `<span>数据更新时间：${esc(updatedAt)}</span><span>官方来源已核验 ${verifiedSlots}/${metricSlots.length} 项关键指标 · 剩余 ${todoSlots} 项 TODO-待核实 · ${esc(disclaimer)}</span>`;
     }
   }
 
@@ -956,7 +959,7 @@
             </div>
             <div class="county-metric-grid">
               ${county.keyMetrics.map((metric) => `
-                <article class="county-metric-card ${metric.value === null ? "is-missing" : "is-present"}">
+                <article class="county-metric-card ${metric.verificationStatus === (DATA.meta.todoLabel || "TODO-待核实") ? "is-missing" : "is-verified"}">
                   <div class="county-metric-head"><span>${esc(metric.label)}</span><em>${esc(metric.verificationStatus)}</em></div>
                   <strong>${esc(metric.display)}</strong>
                   <dl>
@@ -2547,7 +2550,7 @@
                   <figure class="ai-policy-quote">
                     <span class="ai-quote-no">引文 ${String(index + 1).padStart(2, "0")}</span>
                     <blockquote>“${esc(quote.quote)}”</blockquote>
-                    <figcaption><strong>${esc(quote.source)}</strong><span>${esc(quote.status)}</span></figcaption>
+                    <figcaption><strong>${quote.url ? `<a href="${esc(quote.url)}" target="_blank" rel="noopener noreferrer">${esc(quote.source)} ↗</a>` : esc(quote.source)}</strong><span>${esc(quote.status)}${quote.publishedAt ? ` · ${esc(quote.publishedAt)}` : ""}</span></figcaption>
                   </figure>`).join("")}
               </div>
               <aside class="ai-policy-side">
@@ -2564,7 +2567,7 @@
             <a href="#/ai/${previous.id}"><span>上一页 · ${esc(previous.index)}</span><strong>${esc(previous.navTitle)}</strong></a>
             <a href="#/ai/${next.id}" class="is-next"><span>下一页 · ${esc(next.index)}</span><strong>${esc(next.navTitle)}</strong>${icon("arrowRight")}</a>
           </nav>
-          <div class="ai-source-note">${icon("info")}<span><strong>数据更新时间：</strong>${esc(data.meta.updated)} · <strong>TODO-待核实：</strong>场景是否落地、企业名称、平台现状与政策原文均待核验。四块内容分别来自 <code>what</code>、<code>where</code>、<code>offers</code>、<code>policy</code>，可在 <code>outputs/data/ai-services-data.json</code> 独立替换。${esc(data.meta.sourceBoundary)} ${esc(DATA.meta.disclaimer)}</span></div>
+          <div class="ai-source-note">${icon("info")}<span><strong>数据更新时间：</strong>${esc(data.meta.updated)} · <strong>已核验：</strong>全站 24 条政策引文均来自赣州市政府官网公开行动计划并提供原文链接。 · <strong>TODO-待核实：</strong>场景是否落地、企业名称、平台主体与运营情况仍待访谈核验。四块内容分别来自 <code>what</code>、<code>where</code>、<code>offers</code>、<code>policy</code>，可在 <code>outputs/data/ai-services-data.json</code> 独立替换。${esc(DATA.meta.disclaimer)}</span></div>
         </div>
       </div>`;
   }

@@ -87,6 +87,7 @@ for (const item of data.matrix) {
 }
 
 const todoLabel = "TODO-待核实";
+const verifiedLabel = "已核验（官方公开资料）";
 const masterPath = path.join(siteDir, "data", "county-master.json");
 assert.ok(fs.existsSync(masterPath), "Missing canonical master: outputs/data/county-master.json");
 const master = JSON.parse(fs.readFileSync(masterPath, "utf8"));
@@ -104,16 +105,24 @@ for (const county of master.counties) {
   for (const field of ["leadIndustry", "characteristicIndustries", "parks", "representativeEntities", "keyMetrics", "sources", "narrativeEvidence"]) {
     assert.ok(county[field] && (!Array.isArray(county[field]) || county[field].length > 0), `${county.id} is missing master field ${field}`);
   }
-  assert.equal(county.parks[0].name, todoLabel, `${county.id} park name must remain TODO until verified`);
-  assert.ok(county.representativeEntities[0].verificationStatus === todoLabel, `${county.id} representative entities must retain TODO verification status`);
+  assert.ok([todoLabel, verifiedLabel].includes(county.parks[0].verificationStatus), `${county.id} park status must be TODO or verified`);
+  assert.ok([todoLabel, verifiedLabel].includes(county.representativeEntities[0].verificationStatus), `${county.id} entity status must be TODO or verified`);
   const metricIds = county.keyMetrics.map((metric) => metric.id);
-  assert.deepEqual(metricIds, ["gdp", "industrialAddedValue", "scale", "industrialStructure", "enterpriseCount", "parkCount"], `${county.id} key metric schema is incomplete`);
+  assert.deepEqual(metricIds, ["gdp", "industrialAddedValue", "aboveScaleIndustrialGrowth", "scale", "industrialStructure", "enterpriseCount", "parkCount"], `${county.id} key metric schema is incomplete`);
   for (const metric of county.keyMetrics) {
     assert.ok(sourceIds.has(metric.sourceId), `${county.id} / ${metric.id} references unknown source ${metric.sourceId}`);
     assert.ok(metric.periodYear && metric.scope && metric.verificationStatus, `${county.id} / ${metric.id} needs periodYear, scope and verificationStatus`);
-    assert.equal(metric.verificationStatus, todoLabel, `${county.id} / ${metric.id} must remain TODO until an official source is attached`);
-    if (metric.value === null) assert.equal(metric.display, todoLabel, `${county.id} / ${metric.id} missing values must display TODO-待核实`);
-    else assert.ok(metric.sourceId === "supplied-material" && metric.note.includes(todoLabel), `${county.id} / ${metric.id} numeric value needs supplied-material trace and TODO clarification`);
+    assert.ok([todoLabel, verifiedLabel].includes(metric.verificationStatus), `${county.id} / ${metric.id} has invalid verificationStatus`);
+    if (metric.verificationStatus === todoLabel) {
+      if (metric.value === null) assert.equal(metric.display, todoLabel, `${county.id} / ${metric.id} missing values must display TODO-待核实`);
+      else assert.ok(metric.sourceId === "supplied-material" && metric.note.includes(todoLabel), `${county.id} / ${metric.id} numeric value needs supplied-material trace and TODO clarification`);
+    } else {
+      assert.ok(metric.sourceId.startsWith("official-"), `${county.id} / ${metric.id} verified metric must reference an official source`);
+      assert.match(metric.sourceUrl || "", /^https?:\/\//, `${county.id} / ${metric.id} verified metric needs official URL`);
+      assert.match(metric.periodYear, /^20\d{2}年$/, `${county.id} / ${metric.id} verified metric needs a period year`);
+      assert.ok(metric.value !== null && metric.value !== undefined, `${county.id} / ${metric.id} verified metric needs a value`);
+      assert.ok(metric.scope && metric.scope !== todoLabel && metric.note && !metric.note.startsWith(todoLabel), `${county.id} / ${metric.id} verified metric needs scope and note`);
+    }
   }
   assert.equal(county.narrativeEvidence.verificationStatus, todoLabel, `${county.id} narrative numbers need TODO status`);
   for (const opportunity of county.opportunities) {
@@ -217,8 +226,12 @@ for (const county of mapData.counties) {
   for (const metricKey of ["scale", "enterprise"]) {
     const metric = county.metrics[metricKey];
     assert.ok(metric && metric.label && metric.display && metric.status, `${county.id} has an incomplete ${metricKey} metric`);
-    assert.equal(metric.verificationStatus, todoLabel, `${county.id} / ${metricKey} must carry TODO verification status`);
+    assert.ok([todoLabel, verifiedLabel].includes(metric.verificationStatus), `${county.id} / ${metricKey} has invalid verification status`);
     if (metric.value === null) assert.equal(metric.status, todoLabel, `${county.id} missing ${metricKey} must be marked TODO-待核实`);
+    if (metric.verificationStatus === verifiedLabel) {
+      assert.match(metric.sourceUrl || "", /^https?:\/\//, `${county.id} / ${metricKey} verified map metric needs official URL`);
+      assert.match(metric.periodYear, /^20\d{2}年$/, `${county.id} / ${metricKey} verified map metric needs period year`);
+    }
   }
 }
 
@@ -267,7 +280,13 @@ for (const page of aiData.pages) {
   }
   assert.ok(page.policy.quotes.length >= 2, `${page.id} must include policy quotes`);
   for (const quote of page.policy.quotes) {
-    assert.ok(quote.source && quote.quote && quote.status.includes("待核对"), `${page.id} policy quote must keep source and verification status`);
+    assert.ok(quote.source && quote.quote && quote.status, `${page.id} policy quote must keep source and verification status`);
+    if (quote.status.includes("已核验")) {
+      assert.match(quote.url || "", /^https?:\/\//, `${page.id} verified quote needs an official URL`);
+      assert.ok(quote.publishedAt, `${page.id} verified quote needs a publication date`);
+    } else {
+      assert.ok(quote.status.includes("待核对"), `${page.id} unverified quote must retain TODO wording`);
+    }
     aiQuoteCount += 1;
   }
   assert.ok(page.policy.translations.length >= 2, `${page.id} must translate policy into business implications`);
@@ -299,7 +318,10 @@ const summary = {
   masterData: {
     sourceOfTruth: "outputs/data/county-master.json",
     updatedAt: master.meta.updatedAt,
-    keyMetricsPerCounty: 6,
+    keyMetricsPerCounty: 7,
+    verifiedMetricSlots: master.counties.reduce((sum, county) => sum + county.keyMetrics.filter((metric) => metric.verificationStatus === verifiedLabel).length, 0),
+    todoMetricSlots: master.counties.reduce((sum, county) => sum + county.keyMetrics.filter((metric) => metric.verificationStatus === todoLabel).length, 0),
+    officialSources: master.dataGovernance.sources.filter((source) => source.id.startsWith("official-")).length,
     serviceCategories: categoryUsage,
     priorityDistribution: priorityUsage
   },

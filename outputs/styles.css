@@ -5171,6 +5171,16 @@ dialog::backdrop {
   line-height: 1.5;
 }
 
+.ai-policy-quote figcaption a {
+  color: #0e695e;
+  border-bottom: 1px solid rgba(21, 135, 122, 0.35);
+}
+
+.ai-policy-quote figcaption a:hover {
+  color: var(--ink);
+  border-color: var(--ink);
+}
+
 .ai-policy-quote figcaption span {
   color: var(--muted-2);
   font-size: 8.5px;
@@ -7233,6 +7243,11 @@ dialog::backdrop {
 .county-metric-card.is-missing {
   background: #fafbf8;
   border-top-color: #b78119;
+}
+
+.county-metric-card.is-verified .county-metric-head em {
+  color: #0e695e;
+  background: #e3f4ef;
 }
 
 .county-metric-head {
