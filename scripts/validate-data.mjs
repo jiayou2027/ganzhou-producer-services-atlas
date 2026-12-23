@@ -101,6 +101,19 @@ const categoryIds = ["rd", "testing", "logistics", "supplyChain", "finance", "so
 assert.deepEqual(master.serviceCategories.map((category) => category.id), categoryIds, "Service category taxonomy must contain the 11 approved categories");
 const categoryUsage = Object.fromEntries(categoryIds.map((id) => [id, 0]));
 const priorityUsage = { A: 0, B: 0, C: 0 };
+assert.ok(Array.isArray(master.externalSolutions) && master.externalSolutions.length >= 20, "Master must include an external product/solution library");
+const solutionIds = new Set(master.externalSolutions.map((solution) => solution.id));
+assert.equal(solutionIds.size, master.externalSolutions.length, "External solution ids must be unique");
+const solutionUsage = Object.fromEntries(master.externalSolutions.map((solution) => [solution.id, 0]));
+for (const solution of master.externalSolutions) {
+  assert.ok(categoryIds.includes(solution.categoryId), `External solution ${solution.id} has unknown category`);
+  for (const field of ["name", "shortName", "productForm", "providerProfile", "gannanFit", "deliveryModel", "evidenceStatus"]) {
+    assert.ok(solution[field], `External solution ${solution.id} is missing ${field}`);
+  }
+  assert.ok(solution.localizationNeeds?.length >= 2, `External solution ${solution.id} needs localization gaps`);
+  assert.ok(solution.requirements?.length >= 2, `External solution ${solution.id} needs deployment requirements`);
+}
+let mappedOpportunityCount = 0;
 for (const county of master.counties) {
   for (const field of ["leadIndustry", "characteristicIndustries", "parks", "representativeEntities", "keyMetrics", "sources", "narrativeEvidence"]) {
     assert.ok(county[field] && (!Array.isArray(county[field]) || county[field].length > 0), `${county.id} is missing master field ${field}`);
@@ -135,9 +148,18 @@ for (const county of master.counties) {
     }
     assert.ok(["A", "B", "C"].includes(opportunity.priority), `${opportunity.id} has invalid recalibrated priority`);
     assert.ok(opportunity.priorityRationale, `${opportunity.id} needs priority rationale`);
+    assert.ok(opportunity.solutionIds?.length >= 1 && opportunity.solutionIds.length <= 3, `${opportunity.id} must match 1–3 external solutions`);
+    assert.equal(opportunity.primarySolutionId, opportunity.solutionIds[0], `${opportunity.id} primary solution must be first in solutionIds`);
+    for (const id of opportunity.solutionIds) {
+      assert.ok(solutionIds.has(id), `${opportunity.id} references unknown external solution ${id}`);
+      solutionUsage[id] += 1;
+    }
+    mappedOpportunityCount += 1;
     priorityUsage[opportunity.priority] += 1;
   }
 }
+for (const [id, count] of Object.entries(solutionUsage)) assert.ok(count > 0, `External solution ${id} is not matched to any Ganzhou opportunity`);
+assert.equal(mappedOpportunityCount, 60, "All 60 opportunities must be matched to external products/solutions");
 for (const [category, count] of Object.entries(categoryUsage)) assert.ok(count > 0, `No opportunity is tagged with service category ${category}`);
 assert.ok(priorityUsage.A < priorityUsage.B && priorityUsage.A <= 20 && priorityUsage.C >= 10, `Priority distribution is not discriminating enough: ${JSON.stringify(priorityUsage)}`);
 
@@ -322,6 +344,8 @@ const summary = {
     verifiedMetricSlots: master.counties.reduce((sum, county) => sum + county.keyMetrics.filter((metric) => metric.verificationStatus === verifiedLabel).length, 0),
     todoMetricSlots: master.counties.reduce((sum, county) => sum + county.keyMetrics.filter((metric) => metric.verificationStatus === todoLabel).length, 0),
     officialSources: master.dataGovernance.sources.filter((source) => source.id.startsWith("official-")).length,
+    externalSolutions: master.externalSolutions.length,
+    mappedOpportunities: mappedOpportunityCount,
     serviceCategories: categoryUsage,
     priorityDistribution: priorityUsage
   },

@@ -16,6 +16,7 @@
   const groupMap = DATA.groups;
   const trackMap = DATA.tracks;
   const serviceCategoryMap = new Map((DATA.serviceCategories || []).map((category) => [category.id, category]));
+  const solutionMap = new Map((DATA.externalSolutions || []).map((solution) => [solution.id, solution]));
 
   const matrixOppMap = {
     m01: "nk-01", m02: "nk-02", m03: "nk-03",
@@ -51,6 +52,7 @@
       loading: false,
       loadPromise: null
     },
+    solutions: { category: "all", query: "" },
     explorer: { county: "all", group: "all", industry: "all", serviceCategory: "all", track: "all", query: "" },
     matrix: { track: "all", selected: "m07" },
     compare: loadCompare(),
@@ -241,10 +243,11 @@
                 <span class="revenue-line"><b>${meta.revenueBase}</b><span class="unit">亿</span><span class="arrow">→</span><b>${meta.revenueTarget}</b><span class="unit">亿</span></span>
                 <span class="headline-accent">服务的机会，<br>长在工厂之外。</span>
               </h1>
-              <p class="hero-lead">赣州 20 个区县的制造企业，正在同时经历三件事：<strong>数字化改造、品牌化跃升、链条化补短。</strong>这三件事不是零散订单，而是生产性服务的结构性入口。</p>
+              <p class="hero-lead">赣州 20 个区县的制造企业，正在同时经历<strong>数字化改造、品牌化跃升、链条化补短。</strong>外地服务商与科研机构有产品，却未必有本地商务销售和交付；图谱先甄选外部产品/方案，再匹配区县场景、付费方与落地伙伴。</p>
               <div class="hero-actions">
                 <button class="btn btn-primary" type="button" data-home-section="county-explorer">查询区县机会 ${icon("arrowRight")}</button>
                 <button class="btn btn-ghost-light" type="button" data-home-section="opportunity-matrix">打开机会矩阵 ${icon("compass")}</button>
+                <a class="btn btn-ghost-light" href="#/solutions">外源方案库 ${icon("layers")}</a>
               </div>
               <div class="hero-kpis" aria-label="三个核心数字">
                 <div class="hero-kpi">
@@ -411,7 +414,7 @@
               <span class="eyebrow">04 · SERVICE OPPORTUNITY MATRIX</span>
               <h2 id="matrixTitle">服务机会矩阵：哪些值得深耕，哪些适合放大</h2>
             </div>
-            <p>横轴看复制能力，纵轴看专业壁垒与客单价潜力。没有市场规模估算，只有可用于讨论优先级的相对位置；点击气泡查看切口与首单路径。</p>
+            <p>横轴看复制能力，纵轴看专业壁垒与客单价潜力。每个机会都匹配具体的外源产品/解决方案、赣州适用场景与本地商务销售/交付缺位；点击气泡查看详情。</p>
           </div>
           <div class="matrix-toolbar">
             <div class="track-filters" id="matrixFilters" role="group" aria-label="按服务方向筛选矩阵"></div>
@@ -671,7 +674,7 @@
           <div class="county-card-opps">
             <div class="county-card-opps-label">核心服务机会</div>
             <ul>
-              ${county.opportunities.slice(0, 2).map((opp) => `<li><i style="--track-color:${trackMap[opp.track].color}"></i><span>${esc(opp.name)} <small>${esc(serviceCategoryMap.get(opp.primaryServiceCategory)?.short || "")}</small></span></li>`).join("")}
+              ${county.opportunities.slice(0, 2).map((opp) => `<li><i style="--track-color:${trackMap[opp.track].color}"></i><span>${esc(opp.name)} <small>${esc(serviceCategoryMap.get(opp.primaryServiceCategory)?.short || "")} · ${esc(solutionMap.get(opp.primarySolutionId)?.shortName || "")}</small></span></li>`).join("")}
             </ul>
           </div>
         </div>
@@ -841,6 +844,7 @@
     const track = trackMap[item.track];
     const oppId = matrixOppMap[item.id];
     const opp = county.opportunities.find((entry) => entry.id === oppId) || county.opportunities.find((entry) => entry.track === item.track) || county.opportunities[0];
+    const primarySolution = solutionMap.get(opp.primarySolutionId);
     const visibleItems = state.matrix.track === "all" ? DATA.matrix : DATA.matrix.filter((entry) => entry.track === state.matrix.track);
     const currentIndex = Math.max(0, visibleItems.findIndex((entry) => entry.id === item.id));
     detail.innerHTML = `
@@ -852,8 +856,10 @@
       <div class="matrix-detail-county">${esc(county.name)} · ${esc(county.role)}</div>
       <p>${esc(opp.why)}</p>
       <dl class="matrix-detail-metrics">
+        <div class="matrix-detail-metric"><dt>外源方案</dt><dd>${esc(primarySolution?.name || "待匹配")}</dd></div>
+        <div class="matrix-detail-metric"><dt>本地化缺口</dt><dd>${esc((primarySolution?.localizationNeeds || []).join("；"))}</dd></div>
         <div class="matrix-detail-metric"><dt>谁会付费</dt><dd>${esc(opp.payer)}</dd></div>
-        <div class="matrix-detail-metric"><dt>首单产品</dt><dd>${esc(opp.offer)}</dd></div>
+        <div class="matrix-detail-metric"><dt>赣州试点</dt><dd>${esc(opp.offer)}</dd></div>
         <div class="matrix-detail-metric"><dt>90 天验证</dt><dd>${esc(opp.validation)}</dd></div>
       </dl>
       <a class="matrix-detail-link" href="#/county/${county.id}">打开 ${esc(county.name)} 完整图谱 ${icon("arrowUpRight")}</a>
@@ -982,13 +988,15 @@
             <div class="county-section-head">
               <div>
                 <span class="eyebrow">SERVICE OPPORTUNITIES</span>
-                <h2 id="countyOppTitle">${esc(county.shortName)}的 3 个可验证服务机会</h2>
+                <h2 id="countyOppTitle">${esc(county.shortName)}的 3 个外源方案落地机会</h2>
               </div>
-              <p>每一项都拆到付费方、首单产品、收益模型、壁垒与 90 天验证动作。优先级为编辑研判，不是市场定论。</p>
+              <p>每一项先匹配外部产品/解决方案，再拆赣州适用场景、付费方、本地商务销售与交付缺位、合作方式和 90 天验证动作。</p>
             </div>
             <div class="opp-list">
               ${county.opportunities.map((opp, index) => {
                 const track = trackMap[opp.track];
+                const primarySolution = solutionMap.get(opp.primarySolutionId);
+                const auxiliarySolutions = (opp.solutionIds || []).slice(1).map((id) => solutionMap.get(id)).filter(Boolean);
                 return `
                   <article class="opp-card" id="opp-${esc(opp.id)}" style="--track-color:${track.color};--track-soft:${track.soft}">
                     <div class="opp-rail">
@@ -1008,11 +1016,26 @@
                       <h3>${esc(opp.name)}</h3>
                       <p class="opp-headline">${esc(opp.headline)}</p>
                       <p class="opp-why">${esc(opp.why)}</p>
+                      <div class="opp-solution-match">
+                        <div class="opp-solution-head">
+                          <span>${icon("layers")}外源产品 / 方案匹配</span>
+                          <a href="#/solutions">查看外源方案库 ${icon("arrowUpRight")}</a>
+                        </div>
+                        <h4>${esc(primarySolution?.name || "待匹配外源方案")}</h4>
+                        <p class="opp-solution-product">${esc(primarySolution?.productForm || "")}</p>
+                        <div class="opp-solution-grid">
+                          <div><span>外部供给画像</span><p>${esc(primarySolution?.providerProfile || "")}</p></div>
+                          <div><span>赣州适配场景</span><p>${esc(primarySolution?.gannanFit || "")}</p></div>
+                          <div><span>本地商务销售 / 交付缺位</span><p>${(primarySolution?.localizationNeeds || []).map(esc).join("；")}</p></div>
+                          <div><span>合作落地方式</span><p>${esc(primarySolution?.deliveryModel || "")}</p></div>
+                        </div>
+                        ${auxiliarySolutions.length ? `<div class="opp-solution-aux"><span>可组合方案</span>${auxiliarySolutions.map((solution) => `<a href="#/solutions">${esc(solution.shortName)}</a>`).join("")}</div>` : ""}
+                      </div>
                       <dl class="opp-spec-grid">
                         <div class="opp-spec"><dt>谁会付费 · PAYER</dt><dd>${esc(opp.payer)}</dd></div>
-                        <div class="opp-spec"><dt>首单产品 · OFFER</dt><dd>${esc(opp.offer)}</dd></div>
+                        <div class="opp-spec"><dt>赣州首单 / 试点 · PILOT</dt><dd>${esc(opp.offer)}</dd></div>
                         <div class="opp-spec"><dt>收益模型 · MODEL</dt><dd>${esc(opp.model)}</dd></div>
-                        <div class="opp-spec"><dt>壁垒 · MOAT</dt><dd>${esc(opp.moat)}</dd></div>
+                        <div class="opp-spec"><dt>本地交付壁垒 · MOAT</dt><dd>${esc(opp.moat)}</dd></div>
                       </dl>
                       <div class="opp-validation">
                         <div class="validation-item">${icon("clock")}<div><strong>90 天验证动作</strong><p>${esc(opp.validation)}</p></div></div>
@@ -1161,8 +1184,33 @@
           target: `#/county/${county.id}`,
           oppId: opp.id,
           featured: featuredOpps.has(opp.id),
-          haystack: [opp.name, opp.headline, opp.why, opp.payer, opp.offer, opp.model, opp.moat, county.name, county.title, track.name, priorityLabel(opp.priority), ...(opp.serviceCategories || []).map((id) => serviceCategoryMap.get(id)?.name || id), ...county.industries].join(" ").toLowerCase()
+          haystack: [
+            opp.name, opp.headline, opp.why, opp.payer, opp.offer, opp.model, opp.moat, county.name, county.title, track.name,
+            priorityLabel(opp.priority), ...(opp.serviceCategories || []).map((id) => serviceCategoryMap.get(id)?.name || id),
+            ...(opp.solutionIds || []).flatMap((id) => {
+              const solution = solutionMap.get(id);
+              return solution ? [solution.name, solution.productForm, solution.providerProfile, solution.gannanFit] : [];
+            }),
+            ...county.industries
+          ].join(" ").toLowerCase()
         });
+      });
+    });
+    (DATA.externalSolutions || []).forEach((solution) => {
+      const category = serviceCategoryMap.get(solution.categoryId);
+      entries.push({
+        type: "外源方案",
+        typeKey: "solution",
+        title: solution.name,
+        subtitle: solution.productForm,
+        meta: category?.short || "方案",
+        color: category?.color || "#15877a",
+        soft: "#e9f5f1",
+        icon: "layers",
+        target: "#/solutions",
+        solutionId: solution.id,
+        featured: false,
+        haystack: [solution.name, solution.shortName, solution.productForm, solution.providerProfile, solution.gannanFit, ...solution.localizationNeeds, solution.deliveryModel, ...solution.requirements, category?.name].join(" ").toLowerCase()
       });
     });
     return entries;
@@ -1174,7 +1222,7 @@
       return searchEntries
         .filter((entry) => entry.featured)
         .sort((a, b) => {
-          const order = { county: 0, opportunity: 1, industry: 2 };
+          const order = { county: 0, solution: 1, opportunity: 2, industry: 3 };
           return order[a.typeKey] - order[b.typeKey];
         })
         .slice(0, 12);
@@ -1189,6 +1237,7 @@
         else if (title.startsWith(q)) score += 70;
         else if (title.includes(q)) score += 45;
         if (entry.typeKey === "opportunity") score += 8;
+        if (entry.typeKey === "solution") score += 7;
         if (entry.typeKey === "county") score += 5;
         return { entry, score };
       })
@@ -1759,15 +1808,17 @@
           <p class="panel-source-micro">${esc(county.fifteenthFiveStatus)}</p>
         </section>
         <section class="panel-section panel-section--opportunities">
-          <div class="panel-section-title"><h3>我们能在那里做什么</h3><span class="kind-tag direction">编辑研判</span></div>
+          <div class="panel-section-title"><h3>外源方案匹配与机会</h3><span class="kind-tag direction">编辑研判</span></div>
           <div class="panel-opportunity-list">
             ${county.serviceOpportunities.map((opp, index) => {
               const track = mapTrackById(opp.track);
+              const matchedSolution = solutionMap.get(opp.primarySolutionId);
               return `<article class="panel-opportunity" style="--opp-color:${track.color};--opp-soft:${track.soft}">
                 <div class="panel-opp-head"><span><b>${esc(opp.priority)}</b>${esc(DATA.priorities[opp.priority]?.label || "机会研判")}</span><em>${esc(track.name)}</em></div>
                 <h4>${String(index + 1).padStart(2, "0")} · ${esc(opp.name)}</h4>
                 <p>${esc(opp.headline)}</p>
-                <dl><div><dt>首单产品</dt><dd>${esc(opp.offer)}</dd></div><div><dt>谁会付费</dt><dd>${esc(opp.payer)}</dd></div></dl>
+                <div class="panel-solution-match"><span>匹配外源方案</span><strong>${esc(matchedSolution?.name || "待匹配")}</strong></div>
+                <dl><div><dt>赣州试点</dt><dd>${esc(opp.offer)}</dd></div><div><dt>谁会付费</dt><dd>${esc(opp.payer)}</dd></div></dl>
               </article>`;
             }).join("")}
           </div>
@@ -2619,6 +2670,151 @@
   }
 
   /* -----------------------------------------------------------------------
+   * EXTERNAL PRODUCT & SOLUTION LIBRARY
+   * --------------------------------------------------------------------- */
+
+  function solutionMatches(solutionId) {
+    const matches = [];
+    for (const county of DATA.counties) {
+      for (const opportunity of county.opportunities) {
+        if ((opportunity.solutionIds || []).includes(solutionId)) {
+          matches.push({ county, opportunity, primary: opportunity.primarySolutionId === solutionId });
+        }
+      }
+    }
+    return matches;
+  }
+
+  function filteredSolutions() {
+    const { category, query } = state.solutions;
+    const q = query.trim().toLowerCase();
+    return (DATA.externalSolutions || []).filter((solution) => {
+      if (category !== "all" && solution.categoryId !== category) return false;
+      if (!q) return true;
+      const haystack = [
+        solution.name, solution.shortName, solution.productForm, solution.providerProfile,
+        solution.gannanFit, solution.deliveryModel, ...solution.localizationNeeds, ...solution.requirements,
+        serviceCategoryMap.get(solution.categoryId)?.name,
+        ...solutionMatches(solution.id).flatMap(({ county, opportunity }) => [county.name, county.title, opportunity.name])
+      ].join(" ").toLowerCase();
+      return q.split(/\s+/).every((term) => haystack.includes(term));
+    });
+  }
+
+  function solutionCardTemplate(solution) {
+    const category = serviceCategoryMap.get(solution.categoryId);
+    const matches = solutionMatches(solution.id);
+    const primaryMatches = matches.filter((match) => match.primary);
+    const shownMatches = (primaryMatches.length ? primaryMatches : matches).slice(0, 6);
+    return `
+      <article class="solution-card" data-solution-id="${solution.id}" style="--solution-color:${category.color};--solution-soft:${category.soft || "#eef5f1"}">
+        <div class="solution-card-head">
+          <span class="solution-category">${icon(category.icon)}${esc(category.name)}</span>
+          <span class="solution-match-count">匹配 ${matches.length} 个赣州机会</span>
+        </div>
+        <h2>${esc(solution.name)}</h2>
+        <p class="solution-product-form">${esc(solution.productForm)}</p>
+        <div class="solution-detail-grid">
+          <div><span>外部供给画像</span><p>${esc(solution.providerProfile)}</p></div>
+          <div><span>赣州场景适配</span><p>${esc(solution.gannanFit)}</p></div>
+          <div class="solution-gap"><span>本地商务销售 / 交付缺位</span><ul>${solution.localizationNeeds.map((item) => `<li>${esc(item)}</li>`).join("")}</ul></div>
+          <div><span>合作与收费方式</span><p>${esc(solution.deliveryModel)}</p></div>
+        </div>
+        <div class="solution-requirements"><span>落地前置</span><p>${solution.requirements.map(esc).join(" / ")}</p></div>
+        <div class="solution-opportunity-links">
+          <span>匹配机会</span>
+          <div>${shownMatches.map(({ county, opportunity }) => `<button type="button" data-solution-opp="${opportunity.id}" data-county-id="${county.id}"><b>${esc(county.shortName)}</b>${esc(opportunity.name)} ${icon("arrowUpRight")}</button>`).join("")}</div>
+        </div>
+        <div class="solution-card-foot"><span>${esc(solution.evidenceStatus)}</span></div>
+      </article>`;
+  }
+
+  function renderSolutionsPage(preserveScroll) {
+    disposeMapCharts();
+    state.route = "solutions";
+    setActiveNav("solutions");
+    closeMobileNav();
+    document.title = "外源方案库｜赣州制造服务机会图谱";
+    const solutions = DATA.externalSolutions || [];
+    const categories = DATA.serviceCategories || [];
+    app.innerHTML = `
+      <div class="solutions-page">
+        <section class="ai-head-band solutions-head-band">
+          <div class="ai-head-inner">
+            <div class="ai-head-copy">
+              <span class="eyebrow">EXTERNAL PRODUCTS & SOLUTIONS SCOUTING</span>
+              <nav class="ai-breadcrumb" aria-label="外源方案库面包屑"><a href="#/">全市图谱</a><span>/</span><strong>外源方案库</strong></nav>
+              <h1>外源方案库</h1>
+              <p class="ai-head-thesis">外地企业与科研机构有产品、技术和案例，但资源没有铺到赣南；机会不在于假定他们已在本地，而在于甄选可用的产品和解决方案，补齐赣州的商务销售、场景适配与交付。</p>
+              <div class="ai-anchor-list"><span>甄选原则</span><em>具体产品/方案</em><em>具体区县场景</em><em>本地交付缺位</em><em>可验证首单</em></div>
+            </div>
+            <aside class="ai-scorecard">
+              <div class="ai-score-top"><strong>${solutions.length}</strong><span>类方案</span><em>EDITORIAL SCOUTING</em></div>
+              <div class="ai-score-grid">
+                <div><strong>60</strong><span>匹配区县机会</span></div>
+                <div><strong>${categories.length}</strong><span>服务类别</span></div>
+                <div><strong>20</strong><span>观察单元</span></div>
+              </div>
+              <p>${icon("shield")}产品类型与落地方案为编辑研判；具体供应商、报价、案例与知识产权须逐项尽调。</p>
+            </aside>
+          </div>
+        </section>
+        <div class="solutions-body">
+          <section class="solutions-flow" aria-label="外源方案落地路径">
+            <div><b>01</b><span><strong>甄选外源产品</strong><small>看成熟度、产品形态与可复制案例</small></span></div>
+            <i>${icon("arrowRight")}</i>
+            <div><b>02</b><span><strong>匹配赣州场景</strong><small>落到区县、产业、工序与预算方</small></span></div>
+            <i>${icon("arrowRight")}</i>
+            <div><b>03</b><span><strong>本地适配试点</strong><small>补数据、接口、工艺与现场服务</small></span></div>
+            <i>${icon("arrowRight")}</i>
+            <div><b>04</b><span><strong>商务销售与交付</strong><small>区域代理、联合体或项目运营</small></span></div>
+          </section>
+          <section class="solutions-toolbar" aria-label="筛选外源方案">
+            <div class="solutions-search">
+              ${icon("search")}
+              <label class="sr-only" for="solutionSearch">搜索外源产品、解决方案或适用场景</label>
+              <input id="solutionSearch" type="search" placeholder="搜索产品、技术、场景或机会，例如：视觉、APS、VMI、检测…" value="${esc(state.solutions.query)}" autocomplete="off">
+            </div>
+            <div class="solution-category-filters" role="group" aria-label="按服务类别筛选方案">
+              <button class="${state.solutions.category === "all" ? "is-active" : ""}" type="button" data-solution-cat="all">全部 ${solutions.length}</button>
+              ${categories.map((category) => {
+                const count = solutions.filter((solution) => solution.categoryId === category.id).length;
+                return `<button class="${state.solutions.category === category.id ? "is-active" : ""}" type="button" data-solution-cat="${category.id}" style="--cat-color:${category.color}"><i></i>${esc(category.short)} ${count}</button>`;
+              }).join("")}
+            </div>
+          </section>
+          <div class="solutions-result-bar"><span id="solutionCount"></span><span>点击匹配机会可直接进入对应区县图谱的 90 天验证卡</span></div>
+          <div class="solutions-grid" id="solutionGrid"></div>
+          <div class="solutions-method-note">${icon("info")}<span><strong>怎么用：</strong>先按服务类别或场景搜索，选出 2–3 个外源产品；再用“匹配机会”进入区县图谱，与当地企业访谈核实预算、数据、接口和交付责任。方案为产品类型画像，不构成对任何具体厂商的背书。</span></div>
+        </div>
+      </div>`;
+    hydrateStaticIcons(app);
+    renderSolutionsContent();
+    syncCompareUI();
+    if (!preserveScroll) window.scrollTo({ top: 0, behavior: "auto" });
+  }
+
+  function renderSolutionsContent() {
+    const grid = document.getElementById("solutionGrid");
+    const count = document.getElementById("solutionCount");
+    if (!grid || !count) return;
+    const list = filteredSolutions();
+    document.querySelectorAll("[data-solution-cat]").forEach((button) => {
+      button.classList.toggle("is-active", button.dataset.solutionCat === state.solutions.category);
+    });
+    const activeCategory = serviceCategoryMap.get(state.solutions.category);
+    const parts = [];
+    if (activeCategory) parts.push(activeCategory.name);
+    if (state.solutions.query.trim()) parts.push(`“${state.solutions.query.trim()}”`);
+    count.innerHTML = `显示 <strong>${list.length}</strong> / ${(DATA.externalSolutions || []).length} 类外源方案${parts.length ? ` · ${esc(parts.join(" × "))}` : " · 全部分类"}`;
+    if (!list.length) {
+      grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1">${icon("search")}<h3>没有找到匹配的外源方案</h3><p>试试更短的场景或产品关键词，或重置分类筛选。</p><button class="btn btn-dark btn-sm" type="button" data-reset-solutions>重置筛选</button></div>`;
+      return;
+    }
+    grid.innerHTML = list.map(solutionCardTemplate).join("");
+  }
+
+  /* -----------------------------------------------------------------------
    * EVENTS & ROUTING
    * --------------------------------------------------------------------- */
 
@@ -2627,6 +2823,26 @@
     if (homeSection) {
       event.preventDefault();
       navigateHomeSection(homeSection.dataset.homeSection);
+      return;
+    }
+
+    const solutionCategory = event.target.closest("[data-solution-cat]");
+    if (solutionCategory) {
+      state.solutions.category = solutionCategory.dataset.solutionCat;
+      renderSolutionsContent();
+      return;
+    }
+
+    const solutionOpportunity = event.target.closest("[data-solution-opp]");
+    if (solutionOpportunity) {
+      state.pendingOpp = solutionOpportunity.dataset.solutionOpp;
+      location.hash = `#/county/${solutionOpportunity.dataset.countyId}`;
+      return;
+    }
+
+    if (event.target.closest("[data-reset-solutions]")) {
+      state.solutions = { category: "all", query: "" };
+      renderSolutionsPage(true);
       return;
     }
 
@@ -2746,6 +2962,10 @@
     if (event.target.id === "localSearch") {
       state.explorer.query = event.target.value;
       renderCountyExplorer();
+    }
+    if (event.target.id === "solutionSearch") {
+      state.solutions.query = event.target.value;
+      renderSolutionsContent();
     }
   });
 
@@ -2928,7 +3148,9 @@
   window.addEventListener("hashchange", () => {
     closeMobileNav();
     const hash = location.hash;
-    if (hash === "#/ai" || hash.startsWith("#/ai/")) {
+    if (hash === "#/solutions") {
+      renderSolutionsPage(false);
+    } else if (hash === "#/ai" || hash.startsWith("#/ai/")) {
       renderAiPage(aiRouteIdFromHash(hash));
     } else if (hash === "#/map" || hash.startsWith("#/map/")) {
       const mapId = hash.startsWith("#/map/")
@@ -2948,7 +3170,9 @@
     hydrateStaticIcons(document);
     syncGlobalDisclosure();
     const initialHash = location.hash;
-    if (initialHash === "#/ai" || initialHash.startsWith("#/ai/")) {
+    if (initialHash === "#/solutions") {
+      renderSolutionsPage(false);
+    } else if (initialHash === "#/ai" || initialHash.startsWith("#/ai/")) {
       renderAiPage(aiRouteIdFromHash(initialHash));
     } else if (initialHash === "#/map" || initialHash.startsWith("#/map/")) {
       const mapId = initialHash.startsWith("#/map/")

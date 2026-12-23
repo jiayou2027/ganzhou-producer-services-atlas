@@ -15,6 +15,7 @@ const atlas = {
   meta: master.meta,
   dataGovernance: master.dataGovernance,
   serviceCategories: master.serviceCategories,
+  externalSolutions: master.externalSolutions,
   industryFilters: master.mapAtlas.industryFilters,
   groups: master.groups,
   tracks: master.tracks,
@@ -95,7 +96,9 @@ const mapData = {
         model: opportunity.model,
         validation: opportunity.validation,
         serviceCategories: opportunity.serviceCategories,
-        primaryServiceCategory: opportunity.primaryServiceCategory
+        primaryServiceCategory: opportunity.primaryServiceCategory,
+        solutionIds: opportunity.solutionIds,
+        primarySolutionId: opportunity.primarySolutionId
       })),
       metrics: {
         scale,

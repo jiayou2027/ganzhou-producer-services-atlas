@@ -421,7 +421,12 @@
             "rd",
             "brand"
           ],
-          "primaryServiceCategory": "rd"
+          "primaryServiceCategory": "rd",
+          "solutionIds": [
+            "design-cloud",
+            "vision-surface"
+          ],
+          "primarySolutionId": "design-cloud"
         },
         {
           "id": "nk-02",
@@ -440,7 +445,13 @@
             "supplyChain",
             "green"
           ],
-          "primaryServiceCategory": "testing"
+          "primaryServiceCategory": "testing",
+          "solutionIds": [
+            "lab-testing",
+            "supply-collab",
+            "compliance-trace"
+          ],
+          "primarySolutionId": "lab-testing"
         },
         {
           "id": "nk-03",
@@ -458,7 +469,12 @@
             "logistics",
             "supplyChain"
           ],
-          "primaryServiceCategory": "logistics"
+          "primaryServiceCategory": "logistics",
+          "solutionIds": [
+            "logistics-vmi",
+            "supply-collab"
+          ],
+          "primarySolutionId": "logistics-vmi"
         }
       ],
       "structureSample": {
@@ -619,7 +635,12 @@
             "brand",
             "consulting"
           ],
-          "primaryServiceCategory": "brand"
+          "primaryServiceCategory": "brand",
+          "solutionIds": [
+            "brand-cmi",
+            "vision-textile"
+          ],
+          "primarySolutionId": "brand-cmi"
         },
         {
           "id": "yd-02",
@@ -638,7 +659,13 @@
             "software",
             "logistics"
           ],
-          "primaryServiceCategory": "supplyChain"
+          "primaryServiceCategory": "supplyChain",
+          "solutionIds": [
+            "aps-light",
+            "shared-mfg-mes",
+            "supply-collab"
+          ],
+          "primarySolutionId": "aps-light"
         },
         {
           "id": "yd-03",
@@ -656,7 +683,12 @@
             "testing",
             "legal"
           ],
-          "primaryServiceCategory": "testing"
+          "primaryServiceCategory": "testing",
+          "solutionIds": [
+            "lab-testing",
+            "compliance-trace"
+          ],
+          "primarySolutionId": "lab-testing"
         }
       ],
       "structureSample": {
@@ -820,7 +852,12 @@
             "consulting",
             "legal"
           ],
-          "primaryServiceCategory": "brand"
+          "primaryServiceCategory": "brand",
+          "solutionIds": [
+            "ip-matching",
+            "brand-cmi"
+          ],
+          "primarySolutionId": "ip-matching"
         },
         {
           "id": "rj-02",
@@ -838,7 +875,12 @@
             "supplyChain",
             "green"
           ],
-          "primaryServiceCategory": "supplyChain"
+          "primaryServiceCategory": "supplyChain",
+          "solutionIds": [
+            "shared-mfg-mes",
+            "energy-ai"
+          ],
+          "primarySolutionId": "shared-mfg-mes"
         },
         {
           "id": "rj-03",
@@ -857,7 +899,13 @@
             "consulting",
             "hr"
           ],
-          "primaryServiceCategory": "software"
+          "primaryServiceCategory": "software",
+          "solutionIds": [
+            "aps-light",
+            "hr-training",
+            "supply-collab"
+          ],
+          "primarySolutionId": "aps-light"
         }
       ],
       "structureSample": {
@@ -1019,7 +1067,12 @@
             "testing",
             "legal"
           ],
-          "primaryServiceCategory": "testing"
+          "primaryServiceCategory": "testing",
+          "solutionIds": [
+            "lab-testing",
+            "vision-pcb-aoi"
+          ],
+          "primarySolutionId": "lab-testing"
         },
         {
           "id": "ln-02",
@@ -1037,7 +1090,12 @@
             "supplyChain",
             "testing"
           ],
-          "primaryServiceCategory": "supplyChain"
+          "primaryServiceCategory": "supplyChain",
+          "solutionIds": [
+            "supply-collab",
+            "lab-testing"
+          ],
+          "primarySolutionId": "supply-collab"
         },
         {
           "id": "ln-03",
@@ -1055,7 +1113,12 @@
             "software",
             "consulting"
           ],
-          "primaryServiceCategory": "software"
+          "primaryServiceCategory": "software",
+          "solutionIds": [
+            "shared-mfg-mes",
+            "rnd-materials"
+          ],
+          "primarySolutionId": "shared-mfg-mes"
         }
       ],
       "structureSample": {
@@ -1220,7 +1283,12 @@
             "testing",
             "rd"
           ],
-          "primaryServiceCategory": "testing"
+          "primaryServiceCategory": "testing",
+          "solutionIds": [
+            "pilot-shared",
+            "lab-testing"
+          ],
+          "primarySolutionId": "pilot-shared"
         },
         {
           "id": "xf-02",
@@ -1239,7 +1307,12 @@
             "supplyChain",
             "software"
           ],
-          "primaryServiceCategory": "finance"
+          "primaryServiceCategory": "finance",
+          "solutionIds": [
+            "supply-fin",
+            "supply-collab"
+          ],
+          "primarySolutionId": "supply-fin"
         },
         {
           "id": "xf-03",
@@ -1257,7 +1330,12 @@
             "software",
             "testing"
           ],
-          "primaryServiceCategory": "software"
+          "primaryServiceCategory": "software",
+          "solutionIds": [
+            "supply-collab",
+            "compliance-trace"
+          ],
+          "primarySolutionId": "supply-collab"
         }
       ],
       "structureSample": {
@@ -1428,7 +1506,13 @@
             "testing",
             "hr"
           ],
-          "primaryServiceCategory": "supplyChain"
+          "primaryServiceCategory": "supplyChain",
+          "solutionIds": [
+            "shared-mfg-mes",
+            "lab-testing",
+            "hr-training"
+          ],
+          "primarySolutionId": "shared-mfg-mes"
         },
         {
           "id": "xw-02",
@@ -1447,7 +1531,12 @@
             "testing",
             "logistics"
           ],
-          "primaryServiceCategory": "legal"
+          "primaryServiceCategory": "legal",
+          "solutionIds": [
+            "export-compliance",
+            "equipment-service"
+          ],
+          "primarySolutionId": "export-compliance"
         },
         {
           "id": "xw-03",
@@ -1465,7 +1554,12 @@
             "software",
             "consulting"
           ],
-          "primaryServiceCategory": "software"
+          "primaryServiceCategory": "software",
+          "solutionIds": [
+            "equipment-service",
+            "phm-edge"
+          ],
+          "primarySolutionId": "equipment-service"
         }
       ],
       "structureSample": {
@@ -1635,7 +1729,11 @@
             "testing",
             "rd"
           ],
-          "primaryServiceCategory": "testing"
+          "primaryServiceCategory": "testing",
+          "solutionIds": [
+            "lab-testing"
+          ],
+          "primarySolutionId": "lab-testing"
         },
         {
           "id": "jk-02",
@@ -1654,7 +1752,12 @@
             "rd",
             "testing"
           ],
-          "primaryServiceCategory": "supplyChain"
+          "primaryServiceCategory": "supplyChain",
+          "solutionIds": [
+            "pilot-shared",
+            "aps-equipment"
+          ],
+          "primarySolutionId": "pilot-shared"
         },
         {
           "id": "jk-03",
@@ -1672,7 +1775,12 @@
             "software",
             "consulting"
           ],
-          "primaryServiceCategory": "software"
+          "primaryServiceCategory": "software",
+          "solutionIds": [
+            "aps-equipment",
+            "rnd-materials"
+          ],
+          "primarySolutionId": "aps-equipment"
         }
       ],
       "structureSample": {
@@ -1871,7 +1979,13 @@
             "rd",
             "hr"
           ],
-          "primaryServiceCategory": "consulting"
+          "primaryServiceCategory": "consulting",
+          "solutionIds": [
+            "tech-transfer",
+            "pilot-shared",
+            "hr-training"
+          ],
+          "primarySolutionId": "tech-transfer"
         },
         {
           "id": "rjx-02",
@@ -1889,7 +2003,13 @@
             "software",
             "rd"
           ],
-          "primaryServiceCategory": "software"
+          "primaryServiceCategory": "software",
+          "solutionIds": [
+            "design-cloud",
+            "model-ops",
+            "data-annotation"
+          ],
+          "primarySolutionId": "design-cloud"
         },
         {
           "id": "rjx-03",
@@ -1909,7 +2029,13 @@
             "finance",
             "hr"
           ],
-          "primaryServiceCategory": "consulting"
+          "primaryServiceCategory": "consulting",
+          "solutionIds": [
+            "tech-transfer",
+            "hr-training",
+            "supply-fin"
+          ],
+          "primarySolutionId": "tech-transfer"
         }
       ],
       "structureSample": {
@@ -2074,7 +2200,11 @@
           "serviceCategories": [
             "testing"
           ],
-          "primaryServiceCategory": "testing"
+          "primaryServiceCategory": "testing",
+          "solutionIds": [
+            "lab-testing"
+          ],
+          "primarySolutionId": "lab-testing"
         },
         {
           "id": "gx-02",
@@ -2092,7 +2222,13 @@
             "rd",
             "testing"
           ],
-          "primaryServiceCategory": "rd"
+          "primaryServiceCategory": "rd",
+          "solutionIds": [
+            "pilot-shared",
+            "rnd-materials",
+            "lab-testing"
+          ],
+          "primarySolutionId": "pilot-shared"
         },
         {
           "id": "gx-03",
@@ -2111,7 +2247,12 @@
             "supplyChain",
             "software"
           ],
-          "primaryServiceCategory": "legal"
+          "primaryServiceCategory": "legal",
+          "solutionIds": [
+            "compliance-trace",
+            "supply-collab"
+          ],
+          "primarySolutionId": "compliance-trace"
         }
       ],
       "structureSample": {
@@ -2280,7 +2421,12 @@
             "testing",
             "consulting"
           ],
-          "primaryServiceCategory": "rd"
+          "primaryServiceCategory": "rd",
+          "solutionIds": [
+            "rnd-biomed",
+            "pilot-shared"
+          ],
+          "primarySolutionId": "rnd-biomed"
         },
         {
           "id": "zg-02",
@@ -2298,7 +2444,12 @@
             "legal",
             "consulting"
           ],
-          "primaryServiceCategory": "legal"
+          "primaryServiceCategory": "legal",
+          "solutionIds": [
+            "regulatory-med",
+            "compliance-trace"
+          ],
+          "primarySolutionId": "regulatory-med"
         },
         {
           "id": "zg-03",
@@ -2316,7 +2467,12 @@
             "rd",
             "testing"
           ],
-          "primaryServiceCategory": "rd"
+          "primaryServiceCategory": "rd",
+          "solutionIds": [
+            "rnd-biomed",
+            "lab-testing"
+          ],
+          "primarySolutionId": "rnd-biomed"
         }
       ],
       "structureSample": {
@@ -2478,7 +2634,12 @@
             "testing",
             "finance"
           ],
-          "primaryServiceCategory": "testing"
+          "primaryServiceCategory": "testing",
+          "solutionIds": [
+            "lab-testing",
+            "supply-fin"
+          ],
+          "primarySolutionId": "lab-testing"
         },
         {
           "id": "dy-02",
@@ -2497,7 +2658,12 @@
             "consulting",
             "legal"
           ],
-          "primaryServiceCategory": "green"
+          "primaryServiceCategory": "green",
+          "solutionIds": [
+            "compliance-trace",
+            "energy-ai"
+          ],
+          "primarySolutionId": "compliance-trace"
         },
         {
           "id": "dy-03",
@@ -2516,7 +2682,12 @@
             "green",
             "consulting"
           ],
-          "primaryServiceCategory": "software"
+          "primaryServiceCategory": "software",
+          "solutionIds": [
+            "phm-edge",
+            "energy-ai"
+          ],
+          "primarySolutionId": "phm-edge"
         }
       ],
       "structureSample": {
@@ -2679,7 +2850,12 @@
             "rd",
             "testing"
           ],
-          "primaryServiceCategory": "rd"
+          "primaryServiceCategory": "rd",
+          "solutionIds": [
+            "lab-testing",
+            "rnd-materials"
+          ],
+          "primarySolutionId": "lab-testing"
         },
         {
           "id": "sy-02",
@@ -2697,7 +2873,12 @@
             "supplyChain",
             "rd"
           ],
-          "primaryServiceCategory": "supplyChain"
+          "primaryServiceCategory": "supplyChain",
+          "solutionIds": [
+            "shared-mfg-mes",
+            "aps-equipment"
+          ],
+          "primarySolutionId": "shared-mfg-mes"
         },
         {
           "id": "sy-03",
@@ -2715,7 +2896,12 @@
             "software",
             "consulting"
           ],
-          "primaryServiceCategory": "software"
+          "primaryServiceCategory": "software",
+          "solutionIds": [
+            "aps-light",
+            "aps-equipment"
+          ],
+          "primarySolutionId": "aps-light"
         }
       ],
       "structureSample": {
@@ -2878,7 +3064,12 @@
             "testing",
             "rd"
           ],
-          "primaryServiceCategory": "testing"
+          "primaryServiceCategory": "testing",
+          "solutionIds": [
+            "lab-testing",
+            "rnd-materials"
+          ],
+          "primarySolutionId": "lab-testing"
         },
         {
           "id": "cy-02",
@@ -2897,7 +3088,13 @@
             "testing",
             "green"
           ],
-          "primaryServiceCategory": "rd"
+          "primaryServiceCategory": "rd",
+          "solutionIds": [
+            "design-cloud",
+            "rnd-materials",
+            "lab-testing"
+          ],
+          "primarySolutionId": "design-cloud"
         },
         {
           "id": "cy-03",
@@ -2916,7 +3113,12 @@
             "testing",
             "software"
           ],
-          "primaryServiceCategory": "brand"
+          "primaryServiceCategory": "brand",
+          "solutionIds": [
+            "brand-cmi",
+            "compliance-trace"
+          ],
+          "primarySolutionId": "brand-cmi"
         }
       ],
       "structureSample": {
@@ -3079,7 +3281,12 @@
             "testing",
             "brand"
           ],
-          "primaryServiceCategory": "testing"
+          "primaryServiceCategory": "testing",
+          "solutionIds": [
+            "lab-testing",
+            "brand-cmi"
+          ],
+          "primarySolutionId": "lab-testing"
         },
         {
           "id": "ay-02",
@@ -3098,7 +3305,12 @@
             "supplyChain",
             "brand"
           ],
-          "primaryServiceCategory": "logistics"
+          "primaryServiceCategory": "logistics",
+          "solutionIds": [
+            "logistics-vmi",
+            "brand-cmi"
+          ],
+          "primarySolutionId": "logistics-vmi"
         },
         {
           "id": "ay-03",
@@ -3116,7 +3328,12 @@
             "software",
             "testing"
           ],
-          "primaryServiceCategory": "software"
+          "primaryServiceCategory": "software",
+          "solutionIds": [
+            "lab-testing",
+            "compliance-trace"
+          ],
+          "primarySolutionId": "lab-testing"
         }
       ],
       "structureSample": {
@@ -3278,7 +3495,11 @@
           "serviceCategories": [
             "testing"
           ],
-          "primaryServiceCategory": "testing"
+          "primaryServiceCategory": "testing",
+          "solutionIds": [
+            "lab-testing"
+          ],
+          "primarySolutionId": "lab-testing"
         },
         {
           "id": "qn-02",
@@ -3298,7 +3519,13 @@
             "consulting",
             "hr"
           ],
-          "primaryServiceCategory": "green"
+          "primaryServiceCategory": "green",
+          "solutionIds": [
+            "compliance-trace",
+            "energy-ai",
+            "hr-training"
+          ],
+          "primarySolutionId": "compliance-trace"
         },
         {
           "id": "qn-03",
@@ -3317,7 +3544,12 @@
             "supplyChain",
             "software"
           ],
-          "primaryServiceCategory": "logistics"
+          "primaryServiceCategory": "logistics",
+          "solutionIds": [
+            "logistics-vmi",
+            "supply-collab"
+          ],
+          "primarySolutionId": "logistics-vmi"
         }
       ],
       "structureSample": {
@@ -3481,7 +3713,12 @@
             "testing",
             "legal"
           ],
-          "primaryServiceCategory": "testing"
+          "primaryServiceCategory": "testing",
+          "solutionIds": [
+            "lab-testing",
+            "compliance-trace"
+          ],
+          "primarySolutionId": "lab-testing"
         },
         {
           "id": "dn-02",
@@ -3500,7 +3737,12 @@
             "supplyChain",
             "software"
           ],
-          "primaryServiceCategory": "logistics"
+          "primaryServiceCategory": "logistics",
+          "solutionIds": [
+            "logistics-vmi",
+            "supply-collab"
+          ],
+          "primarySolutionId": "logistics-vmi"
         },
         {
           "id": "dn-03",
@@ -3519,7 +3761,12 @@
             "green",
             "consulting"
           ],
-          "primaryServiceCategory": "legal"
+          "primaryServiceCategory": "legal",
+          "solutionIds": [
+            "compliance-trace",
+            "export-compliance"
+          ],
+          "primarySolutionId": "compliance-trace"
         }
       ],
       "structureSample": {
@@ -3684,7 +3931,12 @@
             "logistics",
             "software"
           ],
-          "primaryServiceCategory": "supplyChain"
+          "primaryServiceCategory": "supplyChain",
+          "solutionIds": [
+            "supply-collab",
+            "logistics-vmi"
+          ],
+          "primarySolutionId": "supply-collab"
         },
         {
           "id": "xg-02",
@@ -3703,7 +3955,12 @@
             "consulting",
             "testing"
           ],
-          "primaryServiceCategory": "green"
+          "primaryServiceCategory": "green",
+          "solutionIds": [
+            "compliance-trace",
+            "energy-ai"
+          ],
+          "primarySolutionId": "compliance-trace"
         },
         {
           "id": "xg-03",
@@ -3722,7 +3979,12 @@
             "rd",
             "consulting"
           ],
-          "primaryServiceCategory": "brand"
+          "primaryServiceCategory": "brand",
+          "solutionIds": [
+            "design-cloud",
+            "brand-cmi"
+          ],
+          "primarySolutionId": "design-cloud"
         }
       ],
       "structureSample": {
@@ -3887,7 +4149,13 @@
             "supplyChain",
             "brand"
           ],
-          "primaryServiceCategory": "rd"
+          "primaryServiceCategory": "rd",
+          "solutionIds": [
+            "design-cloud",
+            "aps-light",
+            "shared-mfg-mes"
+          ],
+          "primarySolutionId": "design-cloud"
         },
         {
           "id": "nd-02",
@@ -3905,7 +4173,12 @@
             "testing",
             "brand"
           ],
-          "primaryServiceCategory": "testing"
+          "primaryServiceCategory": "testing",
+          "solutionIds": [
+            "lab-testing",
+            "brand-cmi"
+          ],
+          "primarySolutionId": "lab-testing"
         },
         {
           "id": "nd-03",
@@ -3923,7 +4196,12 @@
             "software",
             "testing"
           ],
-          "primaryServiceCategory": "software"
+          "primaryServiceCategory": "software",
+          "solutionIds": [
+            "lab-testing",
+            "compliance-trace"
+          ],
+          "primarySolutionId": "lab-testing"
         }
       ],
       "structureSample": {
@@ -4087,7 +4365,13 @@
             "legal",
             "hr"
           ],
-          "primaryServiceCategory": "testing"
+          "primaryServiceCategory": "testing",
+          "solutionIds": [
+            "lab-testing",
+            "energy-ai",
+            "hr-training"
+          ],
+          "primarySolutionId": "lab-testing"
         },
         {
           "id": "hc-02",
@@ -4106,7 +4390,13 @@
             "testing",
             "green"
           ],
-          "primaryServiceCategory": "rd"
+          "primaryServiceCategory": "rd",
+          "solutionIds": [
+            "pilot-shared",
+            "rnd-materials",
+            "lab-testing"
+          ],
+          "primarySolutionId": "pilot-shared"
         },
         {
           "id": "hc-03",
@@ -4124,7 +4414,11 @@
             "brand",
             "consulting"
           ],
-          "primaryServiceCategory": "brand"
+          "primaryServiceCategory": "brand",
+          "solutionIds": [
+            "brand-cmi"
+          ],
+          "primarySolutionId": "brand-cmi"
         }
       ],
       "structureSample": {
@@ -4288,7 +4582,12 @@
             "rd",
             "consulting"
           ],
-          "primaryServiceCategory": "brand"
+          "primaryServiceCategory": "brand",
+          "solutionIds": [
+            "design-cloud",
+            "brand-cmi"
+          ],
+          "primarySolutionId": "design-cloud"
         },
         {
           "id": "sc-02",
@@ -4307,7 +4606,13 @@
             "brand",
             "software"
           ],
-          "primaryServiceCategory": "testing"
+          "primaryServiceCategory": "testing",
+          "solutionIds": [
+            "lab-testing",
+            "brand-cmi",
+            "compliance-trace"
+          ],
+          "primarySolutionId": "lab-testing"
         },
         {
           "id": "sc-03",
@@ -4326,7 +4631,12 @@
             "software",
             "logistics"
           ],
-          "primaryServiceCategory": "supplyChain"
+          "primaryServiceCategory": "supplyChain",
+          "solutionIds": [
+            "aps-light",
+            "supply-collab"
+          ],
+          "primarySolutionId": "aps-light"
         }
       ],
       "structureSample": {

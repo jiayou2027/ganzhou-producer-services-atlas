@@ -23,6 +23,8 @@ This repository publishes a static, offline-capable industrial research atlas fo
 - Every numeric key metric must carry `sourceId`, `sourceTitle`, `periodYear`, `scope`, and `verificationStatus`; unverified facts use the literal `TODO-待核实`.
 - Verified metrics must reference a registered `official-*` source with an official URL, publication date, period year, and no fabricated/estimated value. Mixed-year comparisons (e.g. 2024 vs 2025 bulletins) must be disclosed in the UI and notes.
 - Opportunities must carry `serviceCategories`, `primaryServiceCategory`, `priority`, and `priorityRationale`. Keep the 11-category taxonomy synchronized with `master.serviceCategories`.
+- Every opportunity must match 1–3 product/solution types from `master.externalSolutions` via `solutionIds` and `primarySolutionId`. Do not assume external providers already have Ganzhou sales or delivery teams; show the local business-development, adaptation, integration, and delivery gaps explicitly.
+- External solutions are product-type/provider-profile hypotheses, not endorsements of named vendors. Add a vendor only after verifying its identity, product, case, pricing basis, and delivery capability.
 - Keep the 20-unit convention explicit: 18 administrative counties/districts plus Ganzhou Economic and Technological Development Zone and Rongjiang New Area.
 - Preserve responsive behavior at desktop and mobile widths and keep interactive controls keyboard accessible.
 
